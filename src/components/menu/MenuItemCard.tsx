@@ -16,21 +16,32 @@ interface MenuItemCardProps {
 
 export function MenuItemCard({ item, outletSlug }: MenuItemCardProps) {
   const { addItem, items, updateQuantity } = useCart();
-  const cartEntry = items.find((ci) => ci.item.id === item.id);
-  const isSoldOut = item.isAvailable === false || (typeof item.stockQuantity === 'number' && item.stockQuantity <= 0);
-  const isLowStock = !isSoldOut && typeof item.stockQuantity === 'number' && item.stockQuantity > 0 && item.stockQuantity <= 4;
-  const productSlug = item.slug || slugify(item.name);
+  const variants = item.variants && item.variants.length > 0 ? item.variants : null;
+  const [selectedVariantId, setSelectedVariantId] = React.useState<string>(item.id);
+
+  React.useEffect(() => {
+    setSelectedVariantId(item.id);
+  }, [item.id]);
+
+  const activeVariant = variants ? variants.find((v) => v.id === selectedVariantId) || variants[0] : null;
+  const activeItem = activeVariant ? activeVariant.item : item;
+  const displayName = item.baseName || item.name;
+
+  const cartEntry = items.find((ci) => ci.item.id === activeItem.id);
+  const isSoldOut = activeItem.isAvailable === false || (typeof activeItem.stockQuantity === 'number' && activeItem.stockQuantity <= 0);
+  const isLowStock = !isSoldOut && typeof activeItem.stockQuantity === 'number' && activeItem.stockQuantity > 0 && activeItem.stockQuantity <= 4;
+  const productSlug = activeItem.slug || slugify(activeItem.name);
 
   const defaultFallback = '/images/no-image-available.png';
   const getProductImage = (img?: string) => {
     if (!img || img.includes('unsplash.com')) return defaultFallback;
     return img;
   };
-  const [currentImg, setCurrentImg] = React.useState<string>(getProductImage(item.image));
+  const [currentImg, setCurrentImg] = React.useState<string>(getProductImage(activeItem.image));
 
   React.useEffect(() => {
-    setCurrentImg(getProductImage(item.image));
-  }, [item.image]);
+    setCurrentImg(getProductImage(activeItem.image));
+  }, [activeItem.image]);
 
   return (
     <div className={`bg-white rounded-2xl border transition-all duration-300 flex flex-col justify-between overflow-hidden group shadow-[0_2px_8px_rgba(0,0,0,0.02)] ${
@@ -57,7 +68,7 @@ export function MenuItemCard({ item, outletSlug }: MenuItemCardProps) {
         {/* Foreground Product Photo: object-contain preserves entire packet, label, and bread */}
         <Image
           src={currentImg}
-          alt={item.name}
+          alt={displayName}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           className={`relative z-1 object-contain object-center p-2 transition duration-500 ease-out drop-shadow-xs ${
@@ -72,7 +83,7 @@ export function MenuItemCard({ item, outletSlug }: MenuItemCardProps) {
 
         {/* Dietary & Allergy Indicators */}
         <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10 pointer-events-none">
-          {item.isGlutenFree && (
+          {activeItem.isGlutenFree && (
             <div
               className="bg-white/95 backdrop-blur-sm px-2 py-0.5 rounded-lg border border-amber-200/90 shadow-2xs flex items-center"
               title="Gluten Free"
@@ -82,13 +93,13 @@ export function MenuItemCard({ item, outletSlug }: MenuItemCardProps) {
           )}
           <div
             className="bg-white/95 backdrop-blur-sm p-1 rounded-lg border border-stone-200/80 shadow-2xs flex items-center justify-center"
-            title={item.isVeg ? 'Vegetarian' : 'Non-Vegetarian'}
+            title={activeItem.isVeg ? 'Vegetarian' : 'Non-Vegetarian'}
           >
-            <DietarySymbol isVeg={item.isVeg} size="sm" />
+            <DietarySymbol isVeg={activeItem.isVeg} size="sm" />
           </div>
         </div>
 
-        {item.isBestseller && !isSoldOut && (
+        {activeItem.isBestseller && !isSoldOut && (
           <div className="absolute top-3 left-3 bg-[#1C1917]/90 backdrop-blur-sm text-white text-[10px] uppercase tracking-wider font-semibold px-2.5 py-0.5 rounded-full z-10 pointer-events-none">
             Signature
           </div>
@@ -116,31 +127,60 @@ export function MenuItemCard({ item, outletSlug }: MenuItemCardProps) {
             </Link>
             {isLowStock && (
               <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                Only {item.stockQuantity} left
+                Only {activeItem.stockQuantity} left
               </span>
             )}
           </div>
           <Link href={`/product/${productSlug}`} className="block group/link">
             <h3 className="font-serif font-bold text-base text-stone-900 group-hover/link:text-amber-800 transition line-clamp-1 mt-0.5">
-              {item.name}
+              {displayName}
             </h3>
           </Link>
-          {item.description && item.description.trim() ? (
+          {activeItem.description && activeItem.description.trim() ? (
             <p className="text-xs text-stone-500 line-clamp-2 mt-1 leading-relaxed">
-              {item.description}
+              {activeItem.description}
             </p>
           ) : null}
+
+          {/* Size / Weight Variants Selector */}
+          {variants && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-2.5" data-testid="variant-selector">
+              {variants.map((v) => {
+                const isSelected = v.id === activeItem.id;
+                const vSoldOut =
+                  v.item.isAvailable === false ||
+                  (typeof v.item.stockQuantity === 'number' && v.item.stockQuantity <= 0);
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setSelectedVariantId(v.id)}
+                    aria-pressed={isSelected}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#1C1917] text-white border-[#1C1917] shadow-2xs'
+                        : vSoldOut
+                        ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
+                        : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-stone-200'
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Price & Action */}
         <div className="pt-3 border-t border-stone-100 flex items-center justify-between">
           <div className="flex items-baseline gap-1.5">
-            <span className="text-base font-bold text-stone-900">
-              ₹{item.price}
+            <span className="text-base font-bold text-stone-900" data-testid="item-price">
+              ₹{activeItem.price}
             </span>
-            {item.originalPrice && item.originalPrice > item.price && (
+            {activeItem.originalPrice && activeItem.originalPrice > activeItem.price && (
               <span className="text-xs text-stone-400 line-through">
-                ₹{item.originalPrice}
+                ₹{activeItem.originalPrice}
               </span>
             )}
           </div>
@@ -152,7 +192,7 @@ export function MenuItemCard({ item, outletSlug }: MenuItemCardProps) {
           ) : cartEntry ? (
             <div className="flex items-center gap-2 bg-stone-100 px-2 py-1 rounded-full border border-stone-200">
               <button
-                onClick={() => updateQuantity(item.id, cartEntry.quantity - 1)}
+                onClick={() => updateQuantity(activeItem.id, cartEntry.quantity - 1)}
                 className="text-stone-600 hover:text-stone-950 p-0.5"
               >
                 <Minus className="w-3 h-3" />
@@ -161,7 +201,7 @@ export function MenuItemCard({ item, outletSlug }: MenuItemCardProps) {
                 {cartEntry.quantity}
               </span>
               <button
-                onClick={() => updateQuantity(item.id, cartEntry.quantity + 1)}
+                onClick={() => updateQuantity(activeItem.id, cartEntry.quantity + 1)}
                 className="text-stone-600 hover:text-stone-950 p-0.5"
               >
                 <Plus className="w-3 h-3" />
@@ -169,9 +209,9 @@ export function MenuItemCard({ item, outletSlug }: MenuItemCardProps) {
             </div>
           ) : (
             <button
-              onClick={() => addItem(item, 1, outletSlug)}
+              onClick={() => addItem(activeItem, 1, outletSlug)}
               data-testid="add-to-cart-btn"
-              aria-label={`Add ${item.name} to bag`}
+              aria-label={`Add ${activeItem.name} to bag`}
               className="px-4 py-1.5 bg-[#1C1917] hover:bg-stone-800 text-white rounded-full text-xs font-medium tracking-wide transition flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
             >
               <Plus className="w-3 h-3" />

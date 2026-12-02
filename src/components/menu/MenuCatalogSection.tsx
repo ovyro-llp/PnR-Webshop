@@ -6,6 +6,7 @@ import { MenuItemCard } from './MenuItemCard';
 import { Package, Sparkles, Copy, Check } from 'lucide-react';
 import { DietarySymbol, GlutenFreeSymbol } from '@/components/ui/DietarySymbol';
 import { slugify } from '@/lib/utils/slugify';
+import { groupProductVariants } from '@/lib/utils/product-variants';
 
 interface MenuCatalogSectionProps {
   items: MenuItem[];
@@ -25,9 +26,11 @@ export function MenuCatalogSection({
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [dietaryFilter, setDietaryFilter] = useState<DietaryFilterType>('ALL');
 
+  const groupedItems = useMemo(() => groupProductVariants(items), [items]);
+
   const categories = useMemo(() => {
-    return ['All', ...Array.from(new Set(items.map((i) => i.category)))];
-  }, [items]);
+    return ['All', ...Array.from(new Set(groupedItems.map((i) => i.category)))];
+  }, [groupedItems]);
 
   // Sync category in URL query params without reloading the page
   const updateCategoryInUrl = (cat: string) => {
@@ -79,7 +82,7 @@ export function MenuCatalogSection({
   }, [categories]);
 
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
+    return groupedItems.filter((item) => {
       // 1. Category Filter
       if (selectedCategory !== 'All' && item.category !== selectedCategory) {
         return false;
@@ -96,11 +99,11 @@ export function MenuCatalogSection({
       }
       return true;
     });
-  }, [items, selectedCategory, dietaryFilter]);
+  }, [groupedItems, selectedCategory, dietaryFilter]);
 
-  const vegCount = useMemo(() => items.filter((i) => i.isVeg).length, [items]);
-  const nonVegCount = useMemo(() => items.filter((i) => !i.isVeg).length, [items]);
-  const glutenFreeCount = useMemo(() => items.filter((i) => i.isGlutenFree).length, [items]);
+  const vegCount = useMemo(() => groupedItems.filter((i) => i.isVeg).length, [groupedItems]);
+  const nonVegCount = useMemo(() => groupedItems.filter((i) => !i.isVeg).length, [groupedItems]);
+  const glutenFreeCount = useMemo(() => groupedItems.filter((i) => i.isGlutenFree).length, [groupedItems]);
 
   return (
     <section className="space-y-6 w-full">

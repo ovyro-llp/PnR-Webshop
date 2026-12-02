@@ -33,6 +33,7 @@ import {
   Check,
 } from 'lucide-react';
 import { slugify } from '@/lib/utils/slugify';
+import { groupProductVariants } from '@/lib/utils/product-variants';
 
 export type DietaryFilterType = 'ALL' | 'VEG' | 'NON_VEG' | 'GLUTEN_FREE';
 
@@ -216,10 +217,13 @@ export default function HomePage() {
     };
   }, []);
 
+  // Group size variants (e.g. 1/2 KG & 1 KG) into single cards with size options
+  const groupedItems = useMemo(() => groupProductVariants(items), [items]);
+
   // Distinct categories list
   const categories = useMemo(() => {
-    return ['All', ...Array.from(new Set(items.map((i) => i.category)))];
-  }, [items]);
+    return ['All', ...Array.from(new Set(groupedItems.map((i) => i.category)))];
+  }, [groupedItems]);
 
   // Sync category in URL query params without reloading the page
   const updateCategoryInUrl = (cat: string) => {
@@ -274,7 +278,7 @@ export default function HomePage() {
   // Real-time filter: category + dietary choice + search query
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
+    return groupedItems.filter((item) => {
       // 1. Dietary filter
       if (dietaryFilter === 'VEG' && !item.isVeg) return false;
       if (dietaryFilter === 'NON_VEG' && item.isVeg) return false;
@@ -287,7 +291,7 @@ export default function HomePage() {
 
       // 3. Search query filter (matches name, description, category, subcategory)
       if (query) {
-        const matchName = item.name.toLowerCase().includes(query);
+        const matchName = item.name.toLowerCase().includes(query) || (item.baseName?.toLowerCase().includes(query) || false);
         const matchDesc = item.description?.toLowerCase().includes(query) || false;
         const matchCat = item.category.toLowerCase().includes(query);
         const matchSubCat = item.subCategory?.toLowerCase().includes(query) || false;
@@ -298,10 +302,10 @@ export default function HomePage() {
 
       return true;
     });
-  }, [items, selectedCategory, dietaryFilter, searchQuery]);
+  }, [groupedItems, selectedCategory, dietaryFilter, searchQuery]);
 
-  const vegCount = useMemo(() => items.filter((i) => i.isVeg).length, [items]);
-  const nonVegCount = useMemo(() => items.filter((i) => !i.isVeg).length, [items]);
+  const vegCount = useMemo(() => groupedItems.filter((i) => i.isVeg).length, [groupedItems]);
+  const nonVegCount = useMemo(() => groupedItems.filter((i) => !i.isVeg).length, [groupedItems]);
 
   return (
     <>
@@ -458,13 +462,13 @@ export default function HomePage() {
                     const isSelected = selectedCategory === cat;
                     const count =
                       cat === 'All'
-                        ? items.filter((i) => {
+                        ? groupedItems.filter((i) => {
                             if (dietaryFilter === 'VEG' && !i.isVeg) return false;
                             if (dietaryFilter === 'NON_VEG' && i.isVeg) return false;
                             if (dietaryFilter === 'GLUTEN_FREE' && !i.isGlutenFree) return false;
                             return true;
                           }).length
-                        : items.filter((i) => {
+                        : groupedItems.filter((i) => {
                             if (dietaryFilter === 'VEG' && !i.isVeg) return false;
                             if (dietaryFilter === 'NON_VEG' && i.isVeg) return false;
                             if (dietaryFilter === 'GLUTEN_FREE' && !i.isGlutenFree) return false;

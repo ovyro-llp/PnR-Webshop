@@ -169,9 +169,16 @@ export interface Category {
 
 export type MenuCategory = string;
 
+export interface ProductVariant {
+  id: string;
+  label: string;
+  item: MenuItem;
+}
+
 export interface MenuItem {
   id: string;
   name: string;
+  baseName?: string;
   slug?: string;
   description: string;
   category: MenuCategory;
@@ -190,6 +197,7 @@ export interface MenuItem {
   stockQuantity?: number;
   isArchived?: boolean;
   sku?: string;
+  variants?: ProductVariant[];
 }
 
 export interface CreateProductDTO {

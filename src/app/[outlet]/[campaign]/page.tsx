@@ -7,6 +7,7 @@ import { CartDrawer } from '@/components/cart/CartDrawer';
 import { MobileCartBar } from '@/components/cart/MobileCartBar';
 import { PageTracker } from '@/components/tracking/PageTracker';
 import { isB2COutletAcceptingOrders } from '@/lib/outlet-timing';
+import { groupProductVariants } from '@/lib/utils/product-variants';
 import { Star, ShieldCheck, CheckCircle2, Award, Clock, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
@@ -40,10 +41,13 @@ export default async function CampaignLandingPage({
     (o) => o.slug !== outletSlug && isB2COutletAcceptingOrders(o, simDate).isAccepting
   );
   const campaign = orderStore.getCampaign(outletSlug, campaignSlug);
-  const allOutletItems = orderStore.getMenuItems(outletSlug);
+  const allOutletItems = groupProductVariants(orderStore.getMenuItems(outletSlug));
 
   const featuredItems = campaign?.featuredItemIds
-    ? allOutletItems.filter((i) => campaign.featuredItemIds?.includes(i.id))
+    ? allOutletItems.filter((i) =>
+        campaign.featuredItemIds?.includes(i.id) ||
+        i.variants?.some((v) => campaign.featuredItemIds?.includes(v.id))
+      )
     : allOutletItems.slice(0, 4);
 
   const remainingItems = allOutletItems.filter(

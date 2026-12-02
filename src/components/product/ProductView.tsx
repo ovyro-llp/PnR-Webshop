@@ -27,9 +27,20 @@ interface ProductViewProps {
   relatedProducts: MenuItem[];
 }
 
-export function ProductView({ product, relatedProducts }: ProductViewProps) {
+export function ProductView({ product: initialProduct, relatedProducts }: ProductViewProps) {
   const { addItem, setIsCartOpen, items: cartItems, updateQuantity } = useCart();
   const { nearestOutlet, openLocationModal } = useLocation();
+
+  const variants = initialProduct.variants && initialProduct.variants.length > 0 ? initialProduct.variants : null;
+  const [selectedVariantId, setSelectedVariantId] = useState<string>(initialProduct.id);
+
+  useEffect(() => {
+    setSelectedVariantId(initialProduct.id);
+  }, [initialProduct.id]);
+
+  const activeVariant = variants ? variants.find((v) => v.id === selectedVariantId) || variants[0] : null;
+  const product = activeVariant ? activeVariant.item : initialProduct;
+  const displayName = initialProduct.baseName || product.name;
 
   const [quantity, setQuantity] = useState(1);
   const [copied, setCopied] = useState(false);
@@ -234,12 +245,12 @@ export function ProductView({ product, relatedProducts }: ProductViewProps) {
             </Link>
 
             <h1 className="text-2xl sm:text-4xl font-serif font-bold text-stone-900 tracking-tight leading-tight">
-              {product.name}
+              {displayName}
             </h1>
 
             {/* Pricing Section */}
             <div className="flex items-baseline gap-3 pt-2">
-              <span className="text-3xl font-bold text-stone-900">
+              <span className="text-3xl font-bold text-stone-900" data-testid="product-price">
                 ₹{product.price}
               </span>
               {product.originalPrice && product.originalPrice > product.price && (
@@ -253,6 +264,43 @@ export function ProductView({ product, relatedProducts }: ProductViewProps) {
                 </>
               )}
             </div>
+
+            {/* Size / Weight Variants Selector */}
+            {variants && variants.length > 1 && (
+              <div className="pt-4 space-y-2">
+                <span className="text-[11px] uppercase tracking-wider font-bold text-stone-500 block">
+                  Select Weight / Size
+                </span>
+                <div className="flex flex-wrap gap-2" data-testid="product-variant-selector">
+                  {variants.map((v) => {
+                    const isSelected = v.id === product.id;
+                    const vSoldOut =
+                      v.item.isAvailable === false ||
+                      (typeof v.item.stockQuantity === 'number' && v.item.stockQuantity <= 0);
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setSelectedVariantId(v.id)}
+                        aria-pressed={isSelected}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-2 ${
+                          isSelected
+                            ? 'bg-[#1C1917] text-white border-[#1C1917] shadow-sm'
+                            : vSoldOut
+                            ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
+                            : 'bg-white hover:bg-stone-50 text-stone-800 border-stone-200'
+                        }`}
+                      >
+                        <span>{v.label}</span>
+                        <span className={`font-mono ${isSelected ? 'text-amber-300' : 'text-stone-500'}`}>
+                          ₹{v.item.price}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Description */}

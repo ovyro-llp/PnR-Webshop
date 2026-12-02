@@ -7,6 +7,7 @@ import { CartDrawer } from '@/components/cart/CartDrawer';
 import { MobileCartBar } from '@/components/cart/MobileCartBar';
 import { Footer } from '@/components/layout/Footer';
 import { PageTracker } from '@/components/tracking/PageTracker';
+import { groupProductVariants } from '@/lib/utils/product-variants';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -79,13 +80,20 @@ export default async function ProductPage({
     notFound();
   }
 
-  // Related products from the same category
+  // Related products from the same category (grouped by size variants)
   const allCategoryProducts = await orderStore.getMasterProductsAsync({
     category: product.category,
     outletSlug: search?.outlet,
   });
-  const relatedProducts = allCategoryProducts
-    .filter((item) => item.id !== product.id)
+  const groupedCategoryProducts = groupProductVariants(allCategoryProducts);
+  const currentGroup = groupedCategoryProducts.find(
+    (g) => g.id === product.id || g.variants?.some((v) => v.id === product.id)
+  );
+  const enrichedProduct = currentGroup
+    ? { ...product, baseName: currentGroup.baseName, variants: currentGroup.variants }
+    : product;
+  const relatedProducts = groupedCategoryProducts
+    .filter((item) => item.id !== product.id && !item.variants?.some((v) => v.id === product.id))
     .slice(0, 4);
 
   // Marketing tags for Pixel & Google Ads
@@ -133,7 +141,7 @@ export default async function ProductPage({
         <Navbar currentOutletSlug={effectiveOutletSlug} />
 
         <main className="flex-1 w-full">
-          <ProductView product={product} relatedProducts={relatedProducts} />
+          <ProductView product={enrichedProduct} relatedProducts={relatedProducts} />
         </main>
 
         <Footer />
