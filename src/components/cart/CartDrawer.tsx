@@ -264,57 +264,26 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
   };
 
   /**
-   * Step 1: When user clicks "Proceed to Pay", validate contact info & prompt location confirmation
+   * Step 1: Frictionless 1-Click Magic Checkout
+   * Immediately fires InitiateCheckout and opens Razorpay Magic Checkout
+   * (no mandatory map pin, multi-field address validation, or password gate).
    */
-  const handleInitiateCheckout = (e?: React.FormEvent) => {
+  const handleInitiateCheckout = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setSubmitError('');
 
-    // 0. MANDATORY HARD GATE: Customer MUST pinpoint location on map first so we route to nearest bakery
-    const effectiveCoords = customer.coordinates || deliveryCoordinates;
-    if (!effectiveCoords || typeof effectiveCoords.lat !== 'number' || typeof effectiveCoords.lng !== 'number') {
-      setIsMapModalOpen(true);
-      setSubmitError('📍 Please pinpoint your delivery location on the map to calculate delivery & find your nearest bakery.');
-      return;
-    }
-
-    // 0.1 Hard Operating Hours & Outlet Acceptance Gate (10:00 AM - 10:00 PM IST)
+    // Operating Hours & Outlet Acceptance Gate (10:00 AM - 10:00 PM IST)
     if (!outletStatus.isAccepting) {
       setSubmitError(outletStatus.reason || 'Orders are accepted only between 10:00 AM and 10:00 PM.');
       return;
     }
 
-    // Customer Authentication & Phone Handling (Required for Mangwale delivery rider)
-    if (!isCustomerLoggedIn) {
-      const cleanPhone = (customer.phone || authPhone).replace(/\D/g, '').slice(-10);
-      const cleanName = (customer.name || authName).trim();
-      const cleanPassword = authPassword.trim();
+    const effectiveCoords = customer.coordinates || deliveryCoordinates || undefined;
+    const resolvedAddress = customer.address.trim() || deliveryAddress?.trim() || '';
+    const resolvedPincode = customer.pincode.trim() || '422005';
+    const resolvedArea = customer.area.trim() || deliveryArea?.trim() || nearestOutlet?.area || 'Nashik City';
 
-      if (cleanName.length < 2) {
-        setSubmitError('Please enter your full name for order delivery');
-        return;
-      }
-      if (cleanPhone.length < 10) {
-        setSubmitError('Please enter a valid 10-digit mobile phone number for delivery rider contact');
-        return;
-      }
-      if (!cleanPassword || cleanPassword.length < 4) {
-        setSubmitError('Please enter an account password (at least 4 characters) to track delivery and secure your account.');
-        return;
-      }
-    }
-
-    // Parse current address into structured fields for the prompt
-    const currentAddr = customer.address.trim() || deliveryAddress?.trim() || '';
-    const parsed = splitAddressComponents(currentAddr);
-    setConfirmFlatNo(parsed.flatNo);
-    setConfirmBuilding(parsed.building);
-    setConfirmStreet(parsed.street);
-    setConfirmPincode(customer.pincode || '422005');
-    setConfirmError('');
-
-    // Open dedicated confirmation prompt: "Is the delivery location correct?"
-    setIsLocationConfirmOpen(true);
+    await executePaymentFlow(resolvedAddress, resolvedPincode, resolvedArea, effectiveCoords);
   };
 
   /**
@@ -377,10 +346,12 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
     resolvedAddress: string,
     resolvedPincode: string,
     resolvedArea: string,
-    effectiveCoords: { lat: number; lng: number }
+    effectiveCoords?: { lat: number; lng: number }
   ) => {
-    let activeCustomer: CustomerDetails = {
+    const activeCustomer: CustomerDetails = {
       ...customer,
+      name: isCustomerLoggedIn ? (user?.name || customer.name || 'Valued Customer') : (customer.name.trim() || 'Guest'),
+      phone: isCustomerLoggedIn && user && 'phone' in user ? (user.phone || customer.phone) : customer.phone.replace(/\D/g, '').slice(-10),
       address: resolvedAddress,
       area: resolvedArea,
       pincode: resolvedPincode,
@@ -389,40 +360,9 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
 
     const cleanPassword = authPassword.trim();
 
-    // Customer Authentication & Phone Handling
-    if (isCustomerLoggedIn) {
-      if (!activeCustomer.name.trim()) activeCustomer.name = user?.name || 'Valued Customer';
-      if (!activeCustomer.phone.trim() && user && 'phone' in user) activeCustomer.phone = user.phone;
-    } else {
-      const cleanPhone = (customer.phone || authPhone).replace(/\D/g, '').slice(-10);
-      const cleanName = (customer.name || authName).trim();
-
-      setIsSubmitting(true);
-      const authRes = await autoRegisterOrLoginCustomer(
-        cleanName,
-        cleanPhone,
-        cleanPassword,
-        resolvedAddress,
-        resolvedArea,
-        resolvedPincode,
-        effectiveCoords
-      );
-
-      if (!authRes.success) {
-        setIsSubmitting(false);
-        setConfirmError(authRes.error || 'Failed to authenticate customer account. Please check your password.');
-        return;
-      }
-
-      activeCustomer.name = cleanName;
-      activeCustomer.phone = cleanPhone;
-      activeCustomer.password = cleanPassword;
-    }
-
     setIsSubmitting(true);
 
-    // Track Meta & Google Ads InitiateCheckout
-    // Boost browser-side Meta Pixel Advanced Matching before InitiateCheckout
+    // Track Meta & Google Ads InitiateCheckout immediately
     tracking.identifyCustomer({
       phone: activeCustomer.phone,
       email: activeCustomer.email,
@@ -444,7 +384,7 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
 
     const metaAttribution = getMetaTrackingContext();
 
-    // Online Payment Gateway (Razorpay - 100% Prepaid Online)
+    // Online Payment Gateway (Razorpay Magic Checkout - 100% Prepaid Online)
     try {
       const createRes = await fetch('/api/payments/razorpay/create-order', {
         method: 'POST',
@@ -472,14 +412,14 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
       const orderData = await createRes.json();
       if (!createRes.ok || !orderData.success) {
         setIsSubmitting(false);
-        setConfirmError(orderData.message || orderData.error || 'Failed to initialize payment gateway');
+        setSubmitError(orderData.message || orderData.error || 'Failed to initialize payment gateway');
         return;
       }
 
       const scriptLoaded = await loadRazorpayScript();
       if (!scriptLoaded) {
         setIsSubmitting(false);
-        setConfirmError('Payment gateway script failed to load. Please check your connection.');
+        setSubmitError('Payment gateway script failed to load. Please check your connection.');
         return;
       }
 
@@ -487,7 +427,7 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
       const RazorpayConstructor = (window as any).Razorpay;
       if (!RazorpayConstructor) {
         setIsSubmitting(false);
-        setConfirmError('Payment gateway temporarily unavailable. Please try again.');
+        setSubmitError('Payment gateway temporarily unavailable. Please try again.');
         return;
       }
 
@@ -499,17 +439,17 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
         description: `Fresh Bakes Payment • ${orderData.outletName || 'Nashik Bakery'}`,
         image: 'https://puffsnrolls.com/wp-content/uploads/2025/12/banner-logo.png',
         order_id: orderData.orderId,
+        one_click_checkout: true,
         prefill: {
-          ...(activeCustomer.name && activeCustomer.name !== 'Valued Customer' ? { name: activeCustomer.name } : {}),
+          ...(activeCustomer.name && activeCustomer.name !== 'Valued Customer' && activeCustomer.name !== 'Guest' ? { name: activeCustomer.name } : {}),
           ...(activeCustomer.phone && activeCustomer.phone.length === 10 ? { contact: activeCustomer.phone } : {}),
           ...(activeCustomer.email ? { email: activeCustomer.email } : {}),
         },
         notes: {
-          delivery_lat: String(effectiveCoords.lat),
-          delivery_lng: String(effectiveCoords.lng),
-          doorstep_address: activeCustomer.address,
+          ...(effectiveCoords ? { delivery_lat: String(effectiveCoords.lat), delivery_lng: String(effectiveCoords.lng) } : {}),
+          ...(activeCustomer.address ? { doorstep_address: activeCustomer.address } : {}),
           outlet_slug: effectiveOutletSlug,
-          payment_type: 'razorpay_prepaid',
+          payment_type: 'razorpay_magic_prepaid',
         },
         theme: {
           color: '#1C1917',
@@ -569,8 +509,8 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
               const verifiedPhone = confirmedOrder.customer?.phone?.replace(/\D/g, '').slice(-10);
               const verifiedName = confirmedOrder.customer?.name || (verifiedPhone ? `Customer ${verifiedPhone.slice(-4)}` : 'Valued Customer');
 
-              // Seamlessly ensure customer is logged in so their account is ready instantly!
-              if (!isCustomerLoggedIn && verifiedPhone && verifiedPhone.length === 10) {
+              // Seamlessly link customer account if password was provided
+              if (!isCustomerLoggedIn && verifiedPhone && verifiedPhone.length === 10 && cleanPassword.length >= 4) {
                 try {
                   await autoRegisterOrLoginCustomer(
                     verifiedName,
@@ -586,15 +526,15 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
                 }
               }
 
-              // Close confirmation modal
+              // Close confirmation modal & redirect to order tracking
               setIsLocationConfirmOpen(false);
-              router.push(`/${effectiveOutletSlug}/order/${confirmedOrder.id}`);
+              router.push(`/${confirmedOrder.outletSlug || effectiveOutletSlug}/order/${confirmedOrder.id}`);
             } else {
-              setConfirmError(verifyRes.error || 'Payment verification failed');
+              setSubmitError(verifyRes.error || 'Payment verification failed');
             }
           } catch (err) {
             setIsSubmitting(false);
-            setConfirmError(
+            setSubmitError(
               err instanceof Error ? err.message : 'Failed to verify payment with server'
             );
           }
@@ -605,7 +545,7 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rzpInstance.on('payment.failed', (resp: any) => {
         setIsSubmitting(false);
-        setConfirmError(resp?.error?.description || 'Payment was declined or cancelled');
+        setSubmitError(resp?.error?.description || 'Payment was declined or cancelled');
       });
 
       // Close location confirmation modal right before Razorpay opens
@@ -614,7 +554,7 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
     } catch (err) {
       console.error('Razorpay checkout error:', err);
       setIsSubmitting(false);
-      setConfirmError(
+      setSubmitError(
         err instanceof Error ? err.message : 'Checkout encountered an unexpected error'
       );
     }
@@ -740,309 +680,44 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
                   ))}
                 </div>
 
-                {/* =========================================================================
-                    SECTION 1: DELIVERY ADDRESS (ALWAYS VISIBLE - WHERE SHOULD WE DELIVER?)
-                   ========================================================================= */}
-                <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-stone-900 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Where Should We Deliver?</span>
-                    </h4>
-                    <span className="text-[10px] text-emerald-800 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      Nashik Delivery
-                    </span>
-                  </div>
-
+                {/* Optional signed-in / pinned location summary pills (only shown if already set) */}
+                {(isCustomerLoggedIn || customer.coordinates) && (
                   <div className="space-y-2">
-                    {/* Map-First Location Selector */}
-                    {!customer.coordinates ? (
-                      <div className="bg-gradient-to-br from-amber-50 to-orange-50/70 border-2 border-amber-300/90 rounded-2xl p-3.5 space-y-2.5 shadow-xs">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-start gap-2.5">
-                            <div className="p-1.5 rounded-xl bg-amber-100 text-amber-900 border border-amber-200 shrink-0 mt-0.5">
-                              <MapPin className="w-4 h-4 text-amber-700 animate-bounce" />
-                            </div>
-                            <div>
-                              <p className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
-                                <span>Step 1: Set Delivery Location on Map</span>
-                                <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded bg-amber-200/80 text-amber-900">
-                                  Required
-                                </span>
-                              </p>
-                              <p className="text-[11px] text-amber-900/90 leading-snug mt-0.5">
-                                Pinpoint your building on the map for accurate bakery delivery.
-                              </p>
-                            </div>
-                          </div>
+                    {isCustomerLoggedIn && (
+                      <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-2.5 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span className="font-semibold text-emerald-950 truncate">
+                            {user?.name || customer.name} • +91 {user && 'phone' in user ? user.phone : customer.phone}
+                          </span>
                         </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            setIsMapModalOpen(true);
-                            setSubmitError('');
-                          }}
-                          className="w-full py-2.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-sm"
-                        >
-                          <MapPin className="w-3.5 h-3.5 text-amber-200" />
-                          <span>Pinpoint Delivery Location on Map</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-3 flex items-center justify-between gap-2.5 text-xs shadow-2xs">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                            <CheckCircle2 className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-bold text-xs text-stone-900 leading-tight">
-                              Delivery Pin Confirmed
-                            </p>
-                            <p className="text-[11px] text-stone-600 font-medium truncate mt-0.5 flex items-center gap-1">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
-                              <span className="truncate">
-                                {customer.area || deliveryArea ? `${customer.area || deliveryArea}, Nashik` : 'Delivery location verified'}
-                              </span>
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsMapModalOpen(true)}
-                          className="shrink-0 px-3 py-1.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 hover:text-stone-900 text-xs font-bold transition shadow-2xs cursor-pointer active:scale-95"
+                          onClick={() => logout()}
+                          className="text-[11px] font-semibold text-emerald-800 underline shrink-0 cursor-pointer"
                         >
                           Change
                         </button>
                       </div>
                     )}
 
-                    {/* Step 2: Address Inputs (Auto-filled from map, editable by customer) */}
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block text-[10px] font-bold text-stone-600 uppercase tracking-wider">
-                          House / Flat No., Society / Building, Landmark *
-                        </label>
-                        {customer.coordinates && (
-                          <span className="text-[9px] font-semibold text-emerald-700">
-                            Auto-filled • Editable
-                          </span>
-                        )}
-                      </div>
-                      <textarea
-                        rows={2}
-                        placeholder="e.g. Flat 402, Shrinath Heights, Opp. BYK Circle"
-                        value={customer.address}
-                        onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
-                        className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs focus:bg-white focus:ring-1 focus:ring-stone-900 focus:outline-none resize-none"
-                      />
-                    </div>
-
-                    {/* Fulfilling Bakery Kitchen Selector (Choose outlet freely) */}
-                    <div className="p-3 bg-stone-50 rounded-xl border border-stone-200/90 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="block text-[10px] font-bold text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
-                          <Store className="w-3.5 h-3.5 text-amber-700" />
-                          <span>Fulfilling Bakery Kitchen</span>
-                        </label>
-                        <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100/70 px-2 py-0.5 rounded-full border border-emerald-200">
-                          Customizable
-                        </span>
-                      </div>
-                      <select
-                        value={effectiveOutletSlug}
-                        onChange={(e) => {
-                          const newSlug = e.target.value;
-                          switchOutlet(newSlug);
-                          setCartOutletSlug(newSlug);
-                        }}
-                        className="w-full px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs font-semibold text-stone-900 focus:ring-1 focus:ring-stone-900 focus:outline-none cursor-pointer"
-                      >
-                        {allOutlets.map((outlet) => (
-                          <option key={outlet.slug} value={outlet.slug}>
-                            {outlet.name} — {outlet.area}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="text-[10px] text-stone-500">
-                        Order from Gangapur Road, Cycle Circle, or ND Patel Road anytime.
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-bold text-stone-600 uppercase tracking-wider mb-1">
-                          Pincode *
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={6}
-                          placeholder="422005"
-                          value={customer.pincode}
-                          onChange={(e) => setCustomer({ ...customer, pincode: e.target.value })}
-                          className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-mono focus:bg-white focus:ring-1 focus:ring-stone-900 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-bold text-stone-600 uppercase tracking-wider mb-1">
-                          Landmark / Note
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Near Datta Mandir"
-                          value={customer.specialInstructions || ''}
-                          onChange={(e) =>
-                            setCustomer({ ...customer, specialInstructions: e.target.value })
-                          }
-                          className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-700 focus:bg-white focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* =========================================================================
-                    SECTION 2: CUSTOMER CONTACT DETAILS (FOR DELIVERY RIDER CONTACT)
-                   ========================================================================= */}
-                {isCustomerLoggedIn ? (
-                  <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                        <CheckCircle2 className="w-4.5 h-4.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-emerald-950 truncate">
-                          {user?.name || customer.name || 'Verified Customer'}
-                        </p>
-                        <p className="text-[11px] text-emerald-700 font-mono">
-                          +91 {user && 'phone' in user ? user.phone : customer.phone}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => logout()}
-                      className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 underline px-2 py-1 rounded-lg hover:bg-emerald-100/50 transition cursor-pointer"
-                    >
-                      Change
-                    </button>
-                  </div>
-                ) : (
-                  <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3 shadow-xs">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-stone-900 flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5 text-stone-600" />
-                        <span>Customer Contact</span>
-                      </h4>
-                      <span className="text-[10px] text-stone-500 font-medium">
-                        For Rider Updates
-                      </span>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      <div>
-                        <label className="block text-[10px] font-bold text-stone-600 uppercase tracking-wider mb-1">
-                          Full Name *
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Rahul Deshmukh"
-                          value={customer.name}
-                          onChange={(e) => {
-                            setCustomer((prev) => ({ ...prev, name: e.target.value }));
-                            setAuthName(e.target.value);
-                          }}
-                          className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs focus:bg-white focus:ring-1 focus:ring-stone-900 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-bold text-stone-600 uppercase tracking-wider mb-1">
-                          Mobile Phone Number *
-                        </label>
-                        <div className="relative">
-                          <span className="absolute left-3 top-2 text-xs font-bold text-stone-400 font-mono">
-                            +91
-                          </span>
-                          <input
-                            type="tel"
-                            inputMode="tel"
-                            maxLength={10}
-                            placeholder="98220 00000"
-                            value={customer.phone}
-                            onChange={(e) => {
-                              const clean = e.target.value.replace(/\D/g, '').slice(0, 10);
-                              setCustomer((prev) => ({ ...prev, phone: clean }));
-                              setAuthPhone(clean);
-                            }}
-                            className="w-full pl-10 pr-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-mono focus:bg-white focus:ring-1 focus:ring-stone-900 focus:outline-none"
-                          />
-                        </div>
-                        <p className="text-[10px] text-stone-400 mt-1">
-                          Delivery rider will call this number to confirm delivery upon arrival.
-                        </p>
-                      </div>
-
-                      {/* Mandatory Account Password for Customer Order Tracking & Reorders */}
-                      <div className="pt-2 border-t border-stone-100 space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="block text-[10px] font-bold text-stone-700 uppercase tracking-wider flex items-center gap-1">
-                            <Lock className="w-3 h-3 text-amber-700" />
-                            <span>Account Password *</span>
-                          </label>
-                          <span className="text-[9px] font-semibold text-amber-900 bg-amber-100/80 px-2 py-0.5 rounded-full border border-amber-200">
-                            Required to Track Order
+                    {customer.coordinates && (
+                      <div className="bg-stone-50 border border-stone-200/90 rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span className="text-stone-700 font-medium truncate">
+                            {customer.address || customer.area || deliveryArea || 'Delivery location pinned'}
                           </span>
                         </div>
-                        <div className="relative">
-                          <input
-                            type={showAuthPassword ? 'text' : 'password'}
-                            placeholder="Create or enter account password (min. 4 characters)"
-                            value={authPassword}
-                            onChange={(e) => {
-                              setAuthPassword(e.target.value);
-                              if (submitError) setSubmitError('');
-                            }}
-                            className={`w-full pl-3 pr-9 py-2 rounded-xl text-xs focus:bg-white focus:outline-none transition ${
-                              submitError && submitError.toLowerCase().includes('password')
-                                ? 'bg-rose-50/40 border border-rose-300 focus:ring-1 focus:ring-rose-500 text-rose-950'
-                                : 'bg-stone-50 border border-stone-200 focus:ring-1 focus:ring-stone-900'
-                            }`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowAuthPassword(!showAuthPassword)}
-                            className="absolute right-2.5 top-2 text-stone-400 hover:text-stone-600 cursor-pointer p-0.5"
-                            title={showAuthPassword ? 'Hide password' : 'Show password'}
-                          >
-                            {showAuthPassword ? (
-                              <EyeOff className="w-4 h-4" />
-                            ) : (
-                              <Eye className="w-4 h-4" />
-                            )}
-                          </button>
-                        </div>
-                        {submitError && submitError.toLowerCase().includes('password') ? (
-                          <p className="text-[11px] text-rose-700 font-semibold bg-rose-50 px-2.5 py-1.5 rounded-lg border border-rose-200 animate-in fade-in">
-                            {submitError}
-                          </p>
-                        ) : (
-                          <p className="text-[10px] text-stone-500 leading-snug">
-                            Use this password to log back in anytime to track your delivery status and reorder with 1 tap.
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="pt-0.5 flex items-center justify-end text-[10px]">
                         <button
                           type="button"
-                          onClick={() => openCustomerLogin()}
-                          className="text-amber-800 hover:text-amber-950 font-bold underline cursor-pointer"
+                          onClick={() => setIsMapModalOpen(true)}
+                          className="text-[11px] font-bold text-amber-800 underline shrink-0 cursor-pointer"
                         >
-                          Already have an account? Sign in
+                          Edit
                         </button>
                       </div>
-                    </div>
+                    )}
                   </div>
                 )}
 
@@ -1197,35 +872,19 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
                     </button>
                   )}
                 </div>
-              ) : !customer.coordinates ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMapModalOpen(true);
-                      setSubmitError('📍 Please pinpoint your delivery location on the map to proceed.');
-                    }}
-                    className="w-full py-3.5 bg-gradient-to-r from-amber-600 via-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 active:scale-[0.99] text-white rounded-full font-bold text-xs uppercase tracking-wider transition shadow-md flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <MapPin className="w-4 h-4 text-amber-200 animate-bounce" />
-                    <span>📍 Pinpoint Location on Map to Checkout</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                  <p className="text-[10px] text-amber-900 font-semibold text-center flex items-center justify-center gap-1">
-                    <span>* Accurate map pinpoint ensures seamless bakery delivery</span>
-                  </p>
-                </>
               ) : (
                 <button
                   type="button"
                   onClick={handleInitiateCheckout}
                   disabled={isSubmitting}
+                  data-testid="proceed-to-pay-btn"
                   className="w-full py-3.5 bg-[#1C1917] hover:bg-stone-800 active:scale-[0.99] text-white rounded-full font-bold text-xs uppercase tracking-wider transition shadow-sm flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                 >
                   {isSubmitting ? (
-                    <span>Opening Secure Checkout...</span>
+                    <span>Opening Magic Checkout...</span>
                   ) : (
                     <>
+                      <Zap className="w-3.5 h-3.5 text-amber-400" />
                       <span>Proceed to Pay • ₹{total}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </>

@@ -3,11 +3,25 @@ import crypto from 'crypto';
 import { orderStore } from '@/lib/store/order-store';
 import { PaymentGatewayConfig } from '@/types';
 
+export interface RazorpayLineItem {
+  name: string;
+  description?: string;
+  image_url?: string;
+  price: number; // in paise
+  offer_price: number; // in paise
+  quantity: number;
+  tax_amount?: number; // in paise
+  sku?: string;
+  product_id?: string;
+}
+
 export interface CreateOrderParams {
   amount: number; // in INR
   receipt?: string;
   notes?: Record<string, string>;
   outletSlug?: string;
+  lineItems?: RazorpayLineItem[];
+  lineItemsTotalPaise?: number;
 }
 
 export function buildRazorpayClient(config: PaymentGatewayConfig) {
@@ -141,6 +155,8 @@ export async function createRazorpayOrder({
   receipt,
   notes = {},
   outletSlug,
+  lineItems,
+  lineItemsTotalPaise,
 }: CreateOrderParams) {
   const { instance, keyId, isDemoMode, testMode, hasValidLiveCreds } =
     await getRazorpayClientAsync();
@@ -178,7 +194,7 @@ export async function createRazorpayOrder({
   }
 
   try {
-    const order = await instance.orders.create({
+    const createPayload: Record<string, unknown> = {
       amount: paise,
       currency: 'INR',
       receipt: orderReceipt,
@@ -186,7 +202,16 @@ export async function createRazorpayOrder({
         outletSlug: outletSlug || 'all',
         ...notes,
       },
-    });
+    };
+
+    if (lineItems && lineItems.length > 0) {
+      createPayload.line_items_total =
+        typeof lineItemsTotalPaise === 'number' ? lineItemsTotalPaise : paise;
+      createPayload.line_items = lineItems;
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const order = await instance.orders.create(createPayload as any);
 
     return {
       id: order.id,
@@ -199,6 +224,34 @@ export async function createRazorpayOrder({
     };
   } catch (error) {
     console.error('Razorpay API orders.create failed:', error);
+    // If Magic Checkout line_items isn't activated on the Razorpay account yet,
+    // gracefully retry standard order creation so checkout never breaks!
+    if (lineItems && lineItems.length > 0) {
+      try {
+        console.warn('[Razorpay] Retrying orders.create without Magic Checkout line_items...');
+        const fallbackOrder = await instance.orders.create({
+          amount: paise,
+          currency: 'INR',
+          receipt: orderReceipt,
+          notes: {
+            outletSlug: outletSlug || 'all',
+            ...notes,
+          },
+        });
+        return {
+          id: fallbackOrder.id,
+          amount: Number(fallbackOrder.amount),
+          currency: fallbackOrder.currency,
+          receipt: fallbackOrder.receipt || orderReceipt,
+          status: fallbackOrder.status,
+          keyId,
+          mock: false,
+          magicFallback: true,
+        };
+      } catch (retryErr) {
+        console.error('Razorpay fallback orders.create also failed:', retryErr);
+      }
+    }
     if (!isDemoMode) {
       throw error;
     }

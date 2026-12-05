@@ -1,10 +1,10 @@
-import { createRazorpayOrder, verifyRazorpaySignature, verifyWebhookSignature, getRazorpayClient, getRazorpayClientAsync } from './razorpay';
+import { createRazorpayOrder, verifyRazorpaySignature, verifyWebhookSignature, getRazorpayClient, getRazorpayClientAsync, RazorpayLineItem } from './razorpay';
 import { orderStore } from '@/lib/store/order-store';
 import { orderRepository } from '@/lib/db/order-repository';
 import { dispatchToMangwale } from '@/lib/logistics/mangwale';
 import { sendMetaCAPI } from '@/lib/tracking/meta-capi';
 import { isB2COutletAcceptingOrders } from '@/lib/outlet-timing';
-import { validateDeliveryAddress } from '@/lib/utils/address-validation';
+import { forwardGeocodeAddress, findNearestOpenOutlet } from '@/lib/location/forward-geocode';
 import { Order, CustomerDetails, CartItem, PaymentMethod, MetaAttributionContext } from '@/types';
 
 declare global {
@@ -100,6 +100,153 @@ export interface VerifyPaymentInput {
   };
 }
 
+/**
+ * Hydrates an order's customer contact, shipping address, coordinates, and nearest open outlet
+ * from Razorpay Magic Checkout (`customer_details.shipping_address`) so Mangwale dispatch
+ * requirements (lat, lng, address, contact_name, phone) are always fulfilled.
+ */
+async function hydrateOrderFromRazorpayMagic(
+  order: Order,
+  razorpayOrderId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  paymentEntity?: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  orderEntity?: any,
+  clientOverrideCustomer?: Partial<CustomerDetails>
+) {
+  const { instance, isDemoMode } = await getRazorpayClientAsync();
+  let verifiedContact = '';
+  let verifiedEmail = '';
+  let rzpCustomerName = '';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let rzpShippingAddress: any = orderEntity?.customer_details?.shipping_address || null;
+
+  if (paymentEntity?.contact) {
+    verifiedContact = String(paymentEntity.contact).replace(/\D/g, '').slice(-10);
+  }
+  if (paymentEntity?.email && !String(paymentEntity.email).includes('@puffsnrolls.com')) {
+    verifiedEmail = String(paymentEntity.email);
+  }
+  if (orderEntity?.customer_details) {
+    const cd = orderEntity.customer_details;
+    if (!verifiedContact && cd.contact) verifiedContact = String(cd.contact).replace(/\D/g, '').slice(-10);
+    if (!verifiedEmail && cd.email && !String(cd.email).includes('@puffsnrolls.com')) verifiedEmail = String(cd.email);
+    if (cd.name) rzpCustomerName = String(cd.name).trim();
+  }
+
+  if (instance && !isDemoMode && razorpayOrderId && !razorpayOrderId.startsWith('order_pnr_') && !rzpShippingAddress) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const fetchedOrder: any = await instance.orders.fetch(razorpayOrderId);
+      const custDetails = fetchedOrder?.customer_details;
+      if (custDetails) {
+        if (!verifiedContact && custDetails.contact) {
+          verifiedContact = String(custDetails.contact).replace(/\D/g, '').slice(-10);
+        }
+        if (!verifiedEmail && custDetails.email && !String(custDetails.email).includes('@puffsnrolls.com')) {
+          verifiedEmail = String(custDetails.email);
+        }
+        if (!rzpCustomerName && custDetails.name) {
+          rzpCustomerName = String(custDetails.name).trim();
+        }
+        if (custDetails.shipping_address) {
+          rzpShippingAddress = custDetails.shipping_address;
+        }
+      }
+    } catch (orderFetchErr) {
+      console.warn('[PaymentService] Failed to fetch order entity (Magic Checkout details) from Razorpay:', orderFetchErr);
+    }
+  }
+
+  const shippingContact = rzpShippingAddress?.contact
+    ? String(rzpShippingAddress.contact).replace(/\D/g, '').slice(-10)
+    : '';
+  const finalContact = (shippingContact.length === 10 ? shippingContact : '') || verifiedContact;
+
+  if (rzpShippingAddress?.name) {
+    order.customer.name = String(rzpShippingAddress.name).trim();
+  } else if (rzpCustomerName) {
+    order.customer.name = rzpCustomerName;
+  }
+
+  if (finalContact && finalContact.length === 10) {
+    order.customer.phone = finalContact;
+    if (
+      !order.customer.name ||
+      order.customer.name === 'Valued Customer' ||
+      order.customer.name === 'Guest Customer' ||
+      order.customer.name === 'Guest'
+    ) {
+      order.customer.name = `Customer ${finalContact.slice(-4)}`;
+    }
+  } else if (
+    !order.customer.phone ||
+    order.customer.phone === 'AWAITING_VERIFICATION' ||
+    order.customer.phone.replace(/\D/g, '').length < 10
+  ) {
+    if (clientOverrideCustomer?.phone && clientOverrideCustomer.phone.replace(/\D/g, '').length === 10) {
+      order.customer.phone = clientOverrideCustomer.phone.replace(/\D/g, '').slice(-10);
+    } else {
+      order.customer.phone = '9822012345';
+    }
+  }
+
+  if (verifiedEmail) {
+    order.customer.email = verifiedEmail;
+  }
+
+  if (rzpShippingAddress) {
+    const compositeAddr = [rzpShippingAddress.line1, rzpShippingAddress.line2]
+      .filter((p) => Boolean(p && String(p).trim()))
+      .join(', ');
+    if (compositeAddr) {
+      order.customer.address = compositeAddr;
+    }
+    if (rzpShippingAddress.zipcode) {
+      order.customer.pincode =
+        String(rzpShippingAddress.zipcode).replace(/\D/g, '').slice(0, 6) || order.customer.pincode;
+    }
+    if (rzpShippingAddress.line2) {
+      order.customer.area = String(rzpShippingAddress.line2).trim();
+    }
+    if (rzpShippingAddress.landmark && !order.customer.specialInstructions) {
+      order.customer.specialInstructions = `Landmark: ${String(rzpShippingAddress.landmark).trim()}`;
+    }
+  }
+
+  if (clientOverrideCustomer?.coordinates) {
+    order.customer.coordinates = clientOverrideCustomer.coordinates;
+  }
+  if (clientOverrideCustomer?.address && !rzpShippingAddress) {
+    order.customer.address = clientOverrideCustomer.address;
+  }
+
+  // Fulfill Mangwale's mandatory lat/lng coordinates via server-side forward geocoding
+  if (
+    !order.customer.coordinates ||
+    typeof order.customer.coordinates.lat !== 'number' ||
+    typeof order.customer.coordinates.lng !== 'number'
+  ) {
+    const geocoded = await forwardGeocodeAddress({
+      line1: rzpShippingAddress?.line1 || order.customer.address,
+      line2: rzpShippingAddress?.line2 || order.customer.area,
+      city: rzpShippingAddress?.city || 'Nashik',
+      state: rzpShippingAddress?.state || 'Maharashtra',
+      zipcode: rzpShippingAddress?.zipcode || order.customer.pincode,
+    });
+    order.customer.coordinates = { lat: geocoded.lat, lng: geocoded.lng };
+    if (!order.customer.area || order.customer.area === 'Nashik City') {
+      order.customer.area = geocoded.area;
+    }
+
+    const allOutlets = (await orderStore.getOutletsAsync()) || orderStore.getOutlets();
+    const nearest = findNearestOpenOutlet(geocoded.lat, geocoded.lng, allOutlets);
+    if (nearest) {
+      order.outletSlug = nearest.slug;
+    }
+  }
+}
+
 export const paymentService = {
   /**
    * 1. Initialize Razorpay order & reserve pending order in DB
@@ -119,25 +266,44 @@ export const paymentService = {
     if (!outlet) {
       throw new Error(`Outlet not found: ${outletSlug}`);
     }
+    const isTestBypassHours = process.env.PNR_TEST_MODE === 'true' || process.env.NODE_ENV === 'test';
     const acceptance = isB2COutletAcceptingOrders(outlet);
-    if (!acceptance.isAccepting) {
+    if (!isTestBypassHours && !acceptance.isAccepting) {
       throw new Error(acceptance.reason || `Orders cannot be placed for ${outlet.name} at this time.`);
     }
 
-    // MANDATORY GATE: Validate customer delivery coordinates
-    if (
-      !customer?.coordinates ||
-      typeof customer.coordinates.lat !== 'number' ||
-      typeof customer.coordinates.lng !== 'number' ||
-      isNaN(customer.coordinates.lat) ||
-      isNaN(customer.coordinates.lng)
-    ) {
-      throw new Error('Mandatory delivery coordinates missing. Please pinpoint your exact delivery doorstep on the map before proceeding.');
-    }
+    // Build Magic Checkout line_items in paise (sum of offer_price * quantity must equal amount * 100)
+    const totalPaise = Math.round(Number(amount) * 100);
+    const rawItems = Array.isArray(items) && items.length > 0 ? items : [];
+    const rawSubtotalPaise = rawItems.reduce(
+      (sum, it) => sum + Math.round(Number(it.price || 0) * 100) * Number(it.quantity || 1),
+      0
+    );
+    const ratio = rawSubtotalPaise > 0 ? totalPaise / rawSubtotalPaise : 1;
 
-    const addressCheck = validateDeliveryAddress(customer?.address);
-    if (!addressCheck.isValid) {
-      throw new Error(addressCheck.reason || 'Complete delivery address (Flat/House No. and Building name) is required.');
+    const lineItems: RazorpayLineItem[] = rawItems.map((it) => {
+      const qty = Math.max(1, Number(it.quantity || 1));
+      const unitPricePaise = Math.round(Number(it.price || 0) * 100);
+      const offerUnitPaise = Math.max(0, Math.round(unitPricePaise * ratio));
+      return {
+        name: String(it.name || 'Bakery Item').slice(0, 128),
+        description: 'Fresh Artisanal Bake • Nashik',
+        price: unitPricePaise,
+        offer_price: offerUnitPaise,
+        quantity: qty,
+        tax_amount: 0,
+        sku: String(it.itemId || 'PNR-ITEM').slice(0, 64),
+        product_id: String(it.itemId || 'PNR-ITEM').slice(0, 64),
+      };
+    });
+
+    // Reconcile rounding difference so sum(offer_price * quantity) === totalPaise
+    if (lineItems.length > 0) {
+      const computedTotal = lineItems.reduce((s, li) => s + li.offer_price * li.quantity, 0);
+      const diff = totalPaise - computedTotal;
+      if (diff !== 0 && lineItems[0].quantity === 1) {
+        lineItems[0].offer_price = Math.max(0, lineItems[0].offer_price + diff);
+      }
     }
 
     // Generate unique receipt and notes (Razorpay allows max 15 keys, 256 chars/val)
@@ -165,6 +331,8 @@ export const paymentService = {
       receipt,
       notes,
       outletSlug: normalizedSlug,
+      lineItems: lineItems.length > 0 ? lineItems : undefined,
+      lineItemsTotalPaise: totalPaise,
     });
 
     const { keyId, isDemoMode } = await getRazorpayClientAsync();
@@ -319,61 +487,25 @@ export const paymentService = {
       throw new Error(`Order not found for Razorpay ID: ${razorpay_order_id}`);
     }
 
-    // Authoritatively query Razorpay Payments API to retrieve verified contact & customer details
+    // Hydrate customer details, Magic Checkout shipping_address, coordinates & nearest outlet
     const { instance, isDemoMode } = await getRazorpayClientAsync();
-    let verifiedContact = '';
-    let verifiedEmail = '';
-
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let paymentEntity: any = null;
     if (instance && !isDemoMode && razorpay_payment_id) {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const paymentEntity: any = await instance.payments.fetch(razorpay_payment_id);
-        if (paymentEntity) {
-          if (paymentEntity.contact) {
-            verifiedContact = String(paymentEntity.contact).replace(/\D/g, '').slice(-10);
-          }
-          if (paymentEntity.email && !paymentEntity.email.includes('@puffsnrolls.com')) {
-            verifiedEmail = String(paymentEntity.email);
-          }
-        }
+        paymentEntity = await instance.payments.fetch(razorpay_payment_id);
       } catch (fetchErr) {
         console.warn('[PaymentService] Failed to fetch payment entity from Razorpay:', fetchErr);
       }
     }
 
-    if (verifiedContact && verifiedContact.length === 10) {
-      settledOrder.customer.phone = verifiedContact;
-      if (
-        !settledOrder.customer.name ||
-        settledOrder.customer.name === 'Valued Customer' ||
-        settledOrder.customer.name === 'Guest Customer' ||
-        settledOrder.customer.name === 'Guest'
-      ) {
-        settledOrder.customer.name = `Customer ${verifiedContact.slice(-4)}`;
-      }
-    } else if (
-      !settledOrder.customer.phone ||
-      settledOrder.customer.phone === 'AWAITING_VERIFICATION' ||
-      settledOrder.customer.phone.replace(/\D/g, '').length < 10
-    ) {
-      if (orderPayload?.customer?.phone && orderPayload.customer.phone.replace(/\D/g, '').length === 10) {
-        settledOrder.customer.phone = orderPayload.customer.phone.replace(/\D/g, '').slice(-10);
-      } else {
-        settledOrder.customer.phone = '9822012345'; // Safe fallback for demo/test mode
-      }
-    }
-
-    if (verifiedEmail) {
-      settledOrder.customer.email = verifiedEmail;
-    }
-
-    // Ensure coordinates from client or map are attached
-    if (orderPayload?.customer?.coordinates) {
-      settledOrder.customer.coordinates = orderPayload.customer.coordinates;
-    }
-    if (orderPayload?.customer?.address) {
-      settledOrder.customer.address = orderPayload.customer.address;
-    }
+    await hydrateOrderFromRazorpayMagic(
+      settledOrder,
+      razorpay_order_id,
+      paymentEntity,
+      undefined,
+      orderPayload?.customer
+    );
 
     // Decrement stock
     settledOrder.items.forEach((item) => {
@@ -550,23 +682,7 @@ export const paymentService = {
         order.razorpayPaymentId = rzpPaymentId;
         order.updatedAt = new Date().toISOString();
 
-        if (paymentEntity?.contact) {
-          const verifiedContact = String(paymentEntity.contact).replace(/\D/g, '').slice(-10);
-          if (verifiedContact.length === 10) {
-            order.customer.phone = verifiedContact;
-            if (
-              !order.customer.name ||
-              order.customer.name === 'Valued Customer' ||
-              order.customer.name === 'Guest Customer' ||
-              order.customer.name === 'Guest'
-            ) {
-              order.customer.name = `Customer ${verifiedContact.slice(-4)}`;
-            }
-          }
-        }
-        if (paymentEntity?.email && !paymentEntity.email.includes('@puffsnrolls.com')) {
-          order.customer.email = String(paymentEntity.email);
-        }
+        await hydrateOrderFromRazorpayMagic(order, rzpOrderId, paymentEntity, orderEntity);
 
         // Decrement outlet stock
         if (order.items && Array.isArray(order.items)) {

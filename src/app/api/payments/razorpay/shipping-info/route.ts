@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { orderStore } from '@/lib/store/order-store';
+import { isB2COutletAcceptingOrders } from '@/lib/outlet-timing';
+import { isNashikServiceablePincode } from '@/lib/location/forward-geocode';
+
+interface MagicCheckoutAddressRequest {
+  id?: string;
+  zipcode?: string;
+  state_code?: string;
+  country?: string;
+}
+
+/**
+ * Razorpay Magic Checkout Shipping-Info API
+ * Registered in Razorpay Dashboard -> Magic Checkout -> Shipping Setup (API Type).
+ * Evaluates Nashik pincode serviceability and returns free shipping (0 paise).
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => ({}));
+    const rawAddresses: MagicCheckoutAddressRequest[] = Array.isArray(body?.addresses)
+      ? body.addresses
+      : body?.address
+      ? [body.address]
+      : [];
+
+    const outlets = (await orderStore.getOutletsAsync()) || orderStore.getOutlets();
+    const isTestMode = process.env.PNR_TEST_MODE === 'true' || process.env.NODE_ENV === 'test';
+    const anyOutletOpen = isTestMode
+      ? outlets.some((o) => o.isOpen !== false)
+      : outlets.some((o) => isB2COutletAcceptingOrders(o).isAccepting);
+
+    const evaluated = rawAddresses.map((addr, idx) => {
+      const zipcode = String(addr?.zipcode || '').replace(/\D/g, '').slice(0, 6);
+      const serviceable = anyOutletOpen && isNashikServiceablePincode(zipcode);
+
+      return {
+        id: addr?.id || `addr_${idx}`,
+        zipcode,
+        serviceable,
+        codable: false,
+        shipping_fee: 0, // Free doorstep delivery
+        cod_fee: 0,
+        estimated_delivery_days: 0, // Same-day express bakery delivery
+      };
+    });
+
+    return NextResponse.json({
+      addresses: evaluated,
+    });
+  } catch (error) {
+    console.error('[Razorpay Shipping-Info] Error:', error);
+    return NextResponse.json(
+      { addresses: [] },
+      { status: 200 }
+    );
+  }
+}
