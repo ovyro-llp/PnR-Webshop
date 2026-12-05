@@ -301,8 +301,17 @@ export const paymentService = {
     if (lineItems.length > 0) {
       const computedTotal = lineItems.reduce((s, li) => s + li.offer_price * li.quantity, 0);
       const diff = totalPaise - computedTotal;
-      if (diff !== 0 && lineItems[0].quantity === 1) {
-        lineItems[0].offer_price = Math.max(0, lineItems[0].offer_price + diff);
+      if (diff !== 0) {
+        if (lineItems[0].quantity === 1) {
+          lineItems[0].offer_price = Math.max(0, lineItems[0].offer_price + diff);
+        } else if (lineItems[0].quantity > 1) {
+          lineItems[0].quantity -= 1;
+          lineItems.push({
+            ...lineItems[0],
+            quantity: 1,
+            offer_price: Math.max(0, lineItems[0].offer_price + diff),
+          });
+        }
       }
     }
 

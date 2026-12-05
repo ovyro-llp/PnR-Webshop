@@ -281,12 +281,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return { success: false, error: data.message || 'Payment verification failed' };
       }
 
-      // Boost browser-side Meta Pixel Advanced Matching before Purchase
+      // Boost browser-side Meta Pixel Advanced Matching using authoritative Magic Checkout customer details
       tracking.identifyCustomer({
-        phone: customer.phone,
-        email: customer.email,
-        name: customer.name,
-        pincode: customer.pincode,
+        phone: data.order?.customer?.phone || customer.phone,
+        email: data.order?.customer?.email || customer.email,
+        name: data.order?.customer?.name || customer.name,
+        pincode: data.order?.customer?.pincode || customer.pincode,
       });
 
       // Track conversion with authoritative settled total
