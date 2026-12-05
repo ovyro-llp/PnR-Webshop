@@ -11,6 +11,17 @@ interface MagicCheckoutAddressRequest {
 }
 
 /**
+ * GET health-check for browser verification & Razorpay Dashboard URL validation
+ */
+export async function GET() {
+  return NextResponse.json({
+    ok: true,
+    service: 'Razorpay Magic Checkout Shipping-Info API',
+    method: 'POST',
+  });
+}
+
+/**
  * Razorpay Magic Checkout Shipping-Info API
  * Registered in Razorpay Dashboard -> Magic Checkout -> Shipping Setup (API Type).
  * Evaluates Nashik pincode serviceability and returns free shipping (0 paise).
