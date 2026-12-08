@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import Script from 'next/script';
+import { usePathname } from 'next/navigation';
 import {
   fireClientPixel,
   ensureMetaPixelInitialized,
@@ -78,6 +79,8 @@ export function TrackingProvider({
   initialOutletSlug,
   initialCampaignSlug,
 }: TrackingProviderProps) {
+  const pathname = usePathname();
+  const lastTrackedPathRef = useRef<string | null>(null);
   const [globalPixelId, setGlobalPixelId] = useState<string>(initialPixelId || '');
   const [overridePixelId, setOverridePixelId] = useState<string | undefined>(undefined);
   const [globalGoogleAdsId, setGlobalGoogleAdsId] = useState<string>(initialGoogleAdsId || '');
@@ -117,25 +120,29 @@ export function TrackingProvider({
     captureMetaAttributionParams();
   }, []);
 
-  // Track single PageView on route or parameter changes (Always logs first-party + Pixel if configured)
+  // Track single PageView per route navigation (never re-fires on outletSlug/campaignSlug hydration)
   useEffect(() => {
     if (typeof window === 'undefined' || window.location.pathname.startsWith('/admin')) return;
+    if (!activePixelId) return;
+
+    const currentPath = pathname || window.location.pathname;
+    if (lastTrackedPathRef.current === currentPath) return;
+    lastTrackedPathRef.current = currentPath;
 
     captureMetaAttributionParams();
-    if (activePixelId) {
-      ensureMetaPixelInitialized(activePixelId);
-    }
+    ensureMetaPixelInitialized(activePixelId);
+
     const sessionId = getOrCreateSessionId();
     const visitorId = getOrCreateVisitorId();
     const utm = captureUtmAttribution();
-    const uniquePvEventId = `pv_${sessionId}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const uniquePvEventId = `pv_${sessionId}_${currentPath}_${Date.now()}`;
 
     fireClientPixel(
       'PageView',
       {
         outlet: outletSlug,
         campaign: campaignSlug,
-        path: window.location.pathname,
+        path: currentPath,
         visitorId,
         sessionId,
         ...utm,
@@ -143,7 +150,7 @@ export function TrackingProvider({
       activePixelId,
       uniquePvEventId
     );
-  }, [activePixelId, outletSlug, campaignSlug]);
+  }, [pathname, activePixelId, outletSlug, campaignSlug]);
 
   const setPageContext = useCallback(
     (ctx: {

@@ -205,8 +205,16 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
     }
   }, [activeCoords?.lat, activeCoords?.lng, effectiveOutletSlug, setDeliveryFee, setDeliveryQuote]);
 
-  // 1. First-party cart opened tracking & customer identity sync
+  // 1. First-party cart opened tracking (fires ONLY when drawer actually transitions closed -> open)
+  const wasCartOpenRef = useRef(false);
   useEffect(() => {
+    if (!isCartOpen) {
+      wasCartOpenRef.current = false;
+      return;
+    }
+    if (wasCartOpenRef.current) return;
+    wasCartOpenRef.current = true;
+
     tracking.trackCustomEvent('CartDrawerOpened', {
       outlet: effectiveOutletSlug,
       itemCount,
@@ -231,7 +239,7 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
       customerPhone: customer.phone || undefined,
       customerAddress: customer.address || undefined,
     });
-  }, [effectiveOutletSlug, itemCount, total]);
+  }, [isCartOpen, effectiveOutletSlug, itemCount, total]);
 
   // 2. Continuous customer stitching on phone entry
   useEffect(() => {
