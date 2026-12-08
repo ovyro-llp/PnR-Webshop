@@ -748,7 +748,10 @@ export const paymentService = {
             const resolvedAttribution = getOrderAttribution(
               [rzpOrderId, order.orderNumber, order.id],
               undefined,
-              paymentEntity?.notes as Record<string, unknown> | undefined
+              {
+                ...((orderEntity?.notes as Record<string, unknown>) || {}),
+                ...((paymentEntity?.notes as Record<string, unknown>) || {}),
+              }
             );
             const totalNumItems = order.items?.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0) || 0;
 
