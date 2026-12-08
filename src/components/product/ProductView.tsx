@@ -8,6 +8,7 @@ import { useCart } from '@/context/CartContext';
 import { useLocation } from '@/context/LocationContext';
 import { DietarySymbol, GlutenFreeSymbol } from '@/components/ui/DietarySymbol';
 import { MenuItemCard } from '@/components/menu/MenuItemCard';
+import { getVariantSelectionModel } from '@/lib/utils/product-variants';
 import {
   Plus,
   Minus,
@@ -266,41 +267,106 @@ export function ProductView({ product: initialProduct, relatedProducts }: Produc
             </div>
 
             {/* Size / Weight Variants Selector */}
-            {variants && variants.length > 1 && (
-              <div className="pt-4 space-y-2">
-                <span className="text-[11px] uppercase tracking-wider font-bold text-stone-500 block">
-                  Select Weight / Size
-                </span>
-                <div className="flex flex-wrap gap-2" data-testid="product-variant-selector">
-                  {variants.map((v) => {
-                    const isSelected = v.id === product.id;
-                    const vSoldOut =
-                      v.item.isAvailable === false ||
-                      (typeof v.item.stockQuantity === 'number' && v.item.stockQuantity <= 0);
-                    return (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => setSelectedVariantId(v.id)}
-                        aria-pressed={isSelected}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-2 ${
-                          isSelected
-                            ? 'bg-[#1C1917] text-white border-[#1C1917] shadow-sm'
-                            : vSoldOut
-                            ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
-                            : 'bg-white hover:bg-stone-50 text-stone-800 border-stone-200'
-                        }`}
-                      >
-                        <span>{v.label}</span>
-                        <span className={`font-mono ${isSelected ? 'text-amber-300' : 'text-stone-500'}`}>
-                          ₹{v.item.price}
-                        </span>
-                      </button>
-                    );
-                  })}
+            {variants && variants.length > 1 && (() => {
+              const model = getVariantSelectionModel(variants, product.id);
+              if (model.hasTwoLevel) {
+                return (
+                  <div className="pt-4 space-y-3" data-testid="product-variant-selector">
+                    <div>
+                      <span className="text-[11px] uppercase tracking-wider font-bold text-stone-500 block mb-2">
+                        Select Weight
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {model.weights.map((w) => (
+                          <button
+                            key={w.weight}
+                            type="button"
+                            onClick={() => setSelectedVariantId(w.targetId)}
+                            aria-pressed={w.isSelected}
+                            className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                              w.isSelected
+                                ? 'bg-[#1C1917] text-white border-[#1C1917] shadow-sm'
+                                : w.isSoldOut
+                                ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
+                                : 'bg-white hover:bg-stone-50 text-stone-800 border-stone-200'
+                            }`}
+                          >
+                            {w.weight}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[11px] uppercase tracking-wider font-bold text-stone-500 block mb-2">
+                        Select Option
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {model.optionsForActiveWeight.map((v) => {
+                          const isSelected = v.id === product.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => setSelectedVariantId(v.id)}
+                              aria-pressed={isSelected}
+                              className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-2 ${
+                                isSelected
+                                  ? 'bg-amber-100 text-amber-950 border-amber-400 shadow-xs'
+                                  : 'bg-white hover:bg-stone-50 text-stone-800 border-stone-200'
+                              }`}
+                            >
+                              <span>{v.optionLabel || v.label}</span>
+                              <span className="font-mono text-stone-600">₹{v.item.price}</span>
+                            </button>
+                          );
+                        })}
+                        {model.active.isPreOrder && (
+                          <span className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-full">
+                            Pre-Order Only (Not Available at Outlet)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="pt-4 space-y-2">
+                  <span className="text-[11px] uppercase tracking-wider font-bold text-stone-500 block">
+                    Select Weight / Size
+                  </span>
+                  <div className="flex flex-wrap gap-2" data-testid="product-variant-selector">
+                    {variants.map((v) => {
+                      const isSelected = v.id === product.id;
+                      const vSoldOut =
+                        v.item.isAvailable === false ||
+                        (typeof v.item.stockQuantity === 'number' && v.item.stockQuantity <= 0);
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => setSelectedVariantId(v.id)}
+                          aria-pressed={isSelected}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-2 ${
+                            isSelected
+                              ? 'bg-[#1C1917] text-white border-[#1C1917] shadow-sm'
+                              : vSoldOut
+                              ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
+                              : 'bg-white hover:bg-stone-50 text-stone-800 border-stone-200'
+                          }`}
+                        >
+                          <span>{v.label}</span>
+                          <span className={`font-mono ${isSelected ? 'text-amber-300' : 'text-stone-500'}`}>
+                            ₹{v.item.price}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* Description */}

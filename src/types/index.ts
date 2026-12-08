@@ -172,6 +172,9 @@ export type MenuCategory = string;
 export interface ProductVariant {
   id: string;
   label: string;
+  weightLabel?: string;
+  optionLabel?: string;
+  isPreOrder?: boolean;
   item: MenuItem;
 }
 

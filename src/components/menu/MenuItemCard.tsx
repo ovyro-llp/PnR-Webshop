@@ -8,6 +8,7 @@ import { useCart } from '@/context/CartContext';
 import { Plus, Minus } from 'lucide-react';
 import { DietarySymbol, GlutenFreeSymbol } from '@/components/ui/DietarySymbol';
 import { slugify } from '@/lib/utils/slugify';
+import { getVariantSelectionModel } from '@/lib/utils/product-variants';
 
 interface MenuItemCardProps {
   item: MenuItem;
@@ -143,33 +144,89 @@ export function MenuItemCard({ item, outletSlug }: MenuItemCardProps) {
           ) : null}
 
           {/* Size / Weight Variants Selector */}
-          {variants && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-2.5" data-testid="variant-selector">
-              {variants.map((v) => {
-                const isSelected = v.id === activeItem.id;
-                const vSoldOut =
-                  v.item.isAvailable === false ||
-                  (typeof v.item.stockQuantity === 'number' && v.item.stockQuantity <= 0);
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => setSelectedVariantId(v.id)}
-                    aria-pressed={isSelected}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#1C1917] text-white border-[#1C1917] shadow-2xs'
-                        : vSoldOut
-                        ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
-                        : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-stone-200'
-                    }`}
-                  >
-                    {v.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {variants && (() => {
+            const model = getVariantSelectionModel(variants, activeItem.id);
+            if (model.hasTwoLevel) {
+              return (
+                <div className="pt-2.5 space-y-1.5" data-testid="variant-selector">
+                  {/* Primary Filter: Weight */}
+                  <div className="flex flex-wrap items-center gap-1.5" data-testid="weight-selector">
+                    {model.weights.map((w) => (
+                      <button
+                        key={w.weight}
+                        type="button"
+                        onClick={() => setSelectedVariantId(w.targetId)}
+                        aria-pressed={w.isSelected}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                          w.isSelected
+                            ? 'bg-[#1C1917] text-white border-[#1C1917] shadow-2xs'
+                            : w.isSoldOut
+                            ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
+                            : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-stone-200'
+                        }`}
+                      >
+                        {w.weight}
+                      </button>
+                    ))}
+                  </div>
+                  {/* Secondary Filter: Option Pills for Selected Weight */}
+                  <div className="flex flex-wrap items-center gap-1.5" data-testid="option-selector">
+                    {model.optionsForActiveWeight.map((v) => {
+                      const isSelected = v.id === activeItem.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => setSelectedVariantId(v.id)}
+                          aria-pressed={isSelected}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-amber-100 text-amber-950 border-amber-400'
+                              : 'bg-white hover:bg-stone-50 text-stone-600 border-stone-200'
+                          }`}
+                        >
+                          {v.optionLabel || v.label}
+                        </button>
+                      );
+                    })}
+                    {model.active.isPreOrder && (
+                      <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                        Pre-Order Only
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div className="flex flex-wrap items-center gap-1.5 pt-2.5" data-testid="variant-selector">
+                {variants.map((v) => {
+                  const isSelected = v.id === activeItem.id;
+                  const vSoldOut =
+                    v.item.isAvailable === false ||
+                    (typeof v.item.stockQuantity === 'number' && v.item.stockQuantity <= 0);
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setSelectedVariantId(v.id)}
+                      aria-pressed={isSelected}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#1C1917] text-white border-[#1C1917] shadow-2xs'
+                          : vSoldOut
+                          ? 'bg-stone-50 text-stone-400 border-stone-200 line-through'
+                          : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-stone-200'
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Price & Action */}
