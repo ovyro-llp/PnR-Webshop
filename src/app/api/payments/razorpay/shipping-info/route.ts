@@ -48,11 +48,27 @@ export async function POST(req: NextRequest) {
       return {
         id: addr?.id || `addr_${idx}`,
         zipcode,
+        state_code: addr?.state_code || 'MH',
+        country: addr?.country || 'IN',
         serviceable,
+        cod: false,
         codable: false,
         shipping_fee: 0, // Free doorstep delivery
         cod_fee: 0,
-        estimated_delivery_days: 0, // Same-day express bakery delivery
+        estimated_delivery_days: 0,
+        shipping_methods: [
+          {
+            id: 'express_bakery_delivery',
+            name: 'Express Bakery Delivery',
+            description: serviceable
+              ? 'Free same-day doorstep delivery across Nashik'
+              : 'Currently unavailable for this pincode or outside operating hours (10 AM - 10 PM)',
+            serviceable,
+            shipping_fee: 0,
+            cod: false,
+            cod_fee: 0,
+          },
+        ],
       };
     });
 
