@@ -106,6 +106,10 @@ const nextConfig: NextConfig = {
         source: '/images/:path*',
         headers: publicAssetCorsHeaders,
       },
+      {
+        source: '/api/media/:path*',
+        headers: publicAssetCorsHeaders,
+      },
     ];
   },
   turbopack: {

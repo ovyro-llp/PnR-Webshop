@@ -26,6 +26,9 @@ export async function GET(
             'Content-Type': media.mimeType || 'image/jpeg',
             'Content-Length': buffer.length.toString(),
             'Cache-Control': 'public, max-age=31536000, immutable',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+            'Cross-Origin-Resource-Policy': 'cross-origin',
           },
         });
       }
@@ -43,6 +46,9 @@ export async function GET(
             'Content-Type': 'image/jpeg',
             'Content-Length': fileBuffer.length.toString(),
             'Cache-Control': 'public, max-age=31536000, immutable',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+            'Cross-Origin-Resource-Policy': 'cross-origin',
           },
         });
       }
