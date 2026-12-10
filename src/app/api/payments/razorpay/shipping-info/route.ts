@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
         serviceable,
         cod: false,
         codable: false,
+        cod_serviceable: false,
         shipping_fee: 0, // Free doorstep delivery
         cod_fee: 0,
         estimated_delivery_days: 0,
@@ -66,6 +67,8 @@ export async function POST(req: NextRequest) {
             serviceable,
             shipping_fee: 0,
             cod: false,
+            codable: false,
+            cod_serviceable: false,
             cod_fee: 0,
           },
         ],
