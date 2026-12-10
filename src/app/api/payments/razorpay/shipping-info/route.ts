@@ -20,6 +20,9 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Razorpay-Signature',
 };
 
+let lastPostAt: string | null = null;
+let totalPostCount = 0;
+
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
@@ -33,6 +36,8 @@ export async function GET() {
       ok: true,
       service: 'Razorpay Magic Checkout Shipping-Info API',
       method: 'POST',
+      lastPostAt,
+      totalPostCount,
     },
     { headers: CORS_HEADERS }
   );
@@ -45,6 +50,8 @@ export async function GET() {
  */
 export async function POST(req: NextRequest) {
   try {
+    lastPostAt = new Date().toISOString();
+    totalPostCount += 1;
     const body = await req.json().catch(() => ({}));
     console.log('[Razorpay Shipping-Info Request]', JSON.stringify(body));
 
@@ -56,7 +63,11 @@ export async function POST(req: NextRequest) {
       ? [body]
       : [];
 
-    const outlets = (await orderStore.getOutletsAsync()) || orderStore.getOutlets();
+    const cachedOutlets = orderStore.getOutlets();
+    const outlets =
+      cachedOutlets && cachedOutlets.length > 0
+        ? cachedOutlets
+        : (await orderStore.getOutletsAsync()) || [];
     const isTestMode = process.env.PNR_TEST_MODE === 'true' || process.env.NODE_ENV === 'test';
     const anyOutletOpen = isTestMode
       ? outlets.some((o) => o.isOpen !== false)
@@ -76,14 +87,8 @@ export async function POST(req: NextRequest) {
       return {
         id: addr?.id !== undefined ? String(addr.id) : String(idx),
         zipcode,
-        state_code: addr?.state_code || 'MH',
-        country: addr?.country || 'IN',
-        serviceable,
-        cod: false,
-        codable: false,
-        cod_serviceable: false,
-        shipping_fee: 0,
-        cod_fee: 0,
+        state_code: String(addr?.state_code || 'MH').toUpperCase(),
+        country: String(addr?.country || 'IN').toUpperCase(),
         shipping_methods: [
           {
             id: '1',
