@@ -512,6 +512,84 @@ export default function OutletInventoryPage() {
     }
   };
 
+  const handleReorderCategories = async (orderedCategoryIds: string[]) => {
+    const previous = categories;
+    const rankMap = new Map(orderedCategoryIds.map((id, idx) => [id, idx]));
+    setCategories((prev) =>
+      [...prev].sort(
+        (a, b) =>
+          (rankMap.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+          (rankMap.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+      )
+    );
+
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'REORDER_CATEGORIES',
+          orderedCategoryIds,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.categories) {
+        setCategories(data.categories);
+        setStatusMessage('Category ranking updated');
+        setTimeout(() => setStatusMessage(''), 3000);
+      } else {
+        setCategories(previous);
+      }
+    } catch (err) {
+      console.error('Error reordering categories:', err);
+      setCategories(previous);
+    }
+  };
+
+  const handleReorderSubCategories = async (
+    categoryId: string,
+    orderedSubCategoryIds: string[]
+  ) => {
+    const previous = categories;
+    const rankMap = new Map(orderedSubCategoryIds.map((id, idx) => [id, idx]));
+    setCategories((prev) =>
+      prev.map((c) => {
+        if (c.id !== categoryId) return c;
+        return {
+          ...c,
+          subCategories: [...(c.subCategories || [])].sort(
+            (a, b) =>
+              (rankMap.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+              (rankMap.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+          ),
+        };
+      })
+    );
+
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'REORDER_SUB_CATEGORIES',
+          categoryId,
+          orderedSubCategoryIds,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.categories) {
+        setCategories(data.categories);
+        setStatusMessage('Sub-category ranking updated');
+        setTimeout(() => setStatusMessage(''), 3000);
+      } else {
+        setCategories(previous);
+      }
+    } catch (err) {
+      console.error('Error reordering sub-categories:', err);
+      setCategories(previous);
+    }
+  };
+
   useEffect(() => {
     fetchOutlets();
     fetchMasterProducts();
@@ -2733,6 +2811,8 @@ export default function OutletInventoryPage() {
           onCreateSubCategory={handleCreateSubCategory}
           onUpdateSubCategory={handleUpdateSubCategory}
           onDeleteSubCategory={handleDeleteSubCategory}
+          onReorderCategories={handleReorderCategories}
+          onReorderSubCategories={handleReorderSubCategories}
           onClose={() => setIsCategoryModalOpen(false)}
         />
       )}

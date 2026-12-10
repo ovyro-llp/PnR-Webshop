@@ -2275,4 +2275,39 @@ export const orderStore = {
     orderRepository.saveSystemSetting('catalog_categories', categories).catch(() => {});
     return cat.subCategories.length < initialLen;
   },
+
+  reorderCategories: async (orderedCategoryIds: string[]): Promise<Category[]> => {
+    const categories = [...(await orderStore.getCategoriesAsync())];
+    const rankMap = new Map(orderedCategoryIds.map((id, idx) => [id, idx]));
+    categories.sort((a, b) => {
+      const ra = rankMap.has(a.id) ? rankMap.get(a.id)! : Number.MAX_SAFE_INTEGER;
+      const rb = rankMap.has(b.id) ? rankMap.get(b.id)! : Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+    globalThis.__PNR_CATEGORIES__ = categories;
+    await orderRepository.saveSystemSetting('catalog_categories', categories).catch(() => {});
+    return categories;
+  },
+
+  reorderSubCategories: async (
+    categoryId: string,
+    orderedSubCategoryIds: string[]
+  ): Promise<Category | null> => {
+    const categories = [...(await orderStore.getCategoriesAsync())];
+    const catIdx = categories.findIndex((c) => c.id === categoryId || c.slug === categoryId);
+    if (catIdx === -1) return null;
+
+    const subs = [...(categories[catIdx].subCategories || [])];
+    const rankMap = new Map(orderedSubCategoryIds.map((id, idx) => [id, idx]));
+    subs.sort((a, b) => {
+      const ra = rankMap.has(a.id) ? rankMap.get(a.id)! : Number.MAX_SAFE_INTEGER;
+      const rb = rankMap.has(b.id) ? rankMap.get(b.id)! : Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+
+    categories[catIdx] = { ...categories[catIdx], subCategories: subs };
+    globalThis.__PNR_CATEGORIES__ = categories;
+    await orderRepository.saveSystemSetting('catalog_categories', categories).catch(() => {});
+    return categories[catIdx];
+  },
 };

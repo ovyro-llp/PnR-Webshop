@@ -41,6 +41,10 @@ export default async function CampaignLandingPage({
     (o) => o.slug !== outletSlug && isB2COutletAcceptingOrders(o, simDate).isAccepting
   );
   const campaign = orderStore.getCampaign(outletSlug, campaignSlug);
+  await Promise.all([
+    orderStore.getMasterProductsAsync(),
+    orderStore.getCategoriesAsync(),
+  ]);
   const allOutletItems = groupProductVariants(orderStore.getMenuItems(outletSlug));
 
   const featuredItems = campaign?.featuredItemIds

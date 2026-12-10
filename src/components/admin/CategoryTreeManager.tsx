@@ -37,8 +37,19 @@ interface CategoryTreeManagerProps {
     name: string
   ) => Promise<void>;
   onDeleteSubCategory: (categoryId: string, subCategoryId: string) => Promise<void>;
+  onReorderCategories: (orderedCategoryIds: string[]) => Promise<void>;
+  onReorderSubCategories: (
+    categoryId: string,
+    orderedSubCategoryIds: string[]
+  ) => Promise<void>;
   onClose: () => void;
 }
+
+type DragItem =
+  | { kind: 'product'; productId: string }
+  | { kind: 'category'; categoryId: string }
+  | { kind: 'subcategory'; categoryId: string; subCategoryId: string }
+  | null;
 
 type DropTarget =
   | { type: 'category'; categoryId: string }
@@ -55,6 +66,8 @@ export function CategoryTreeManager({
   onCreateSubCategory,
   onUpdateSubCategory,
   onDeleteSubCategory,
+  onReorderCategories,
+  onReorderSubCategories,
   onClose,
 }: CategoryTreeManagerProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -65,8 +78,9 @@ export function CategoryTreeManager({
   });
   const [collapsedSubs, setCollapsedSubs] = useState<Record<string, boolean>>({});
 
-  const [draggedProductId, setDraggedProductId] = useState<string | null>(null);
+  const [dragItem, setDragItem] = useState<DragItem>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget>(null);
+  const draggedProductId = dragItem?.kind === 'product' ? dragItem.productId : null;
 
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newSubCategoryNames, setNewSubCategoryNames] = useState<Record<string, string>>({});
@@ -196,9 +210,43 @@ export function CategoryTreeManager({
   ) => {
     e.preventDefault();
     e.stopPropagation();
-    const pid = e.dataTransfer.getData('text/plain') || draggedProductId;
-    setDraggedProductId(null);
+
+    const activeDrag = dragItem;
+    setDragItem(null);
     setDropTarget(null);
+
+    // 1. Reorder Categories when dragging a category onto another category
+    if (activeDrag?.kind === 'category' && !targetSubCategory) {
+      if (activeDrag.categoryId === targetCategory.id) return;
+      const ids = categories.map((c) => c.id);
+      const fromIdx = ids.indexOf(activeDrag.categoryId);
+      const toIdx = ids.indexOf(targetCategory.id);
+      if (fromIdx === -1 || toIdx === -1) return;
+      ids.splice(fromIdx, 1);
+      ids.splice(toIdx, 0, activeDrag.categoryId);
+      await onReorderCategories(ids);
+      return;
+    }
+
+    // 2. Reorder Sub-Categories when dragging a sub-category onto another sub-category in same category
+    if (
+      activeDrag?.kind === 'subcategory' &&
+      targetSubCategory &&
+      activeDrag.categoryId === targetCategory.id
+    ) {
+      if (activeDrag.subCategoryId === targetSubCategory.id) return;
+      const ids = (targetCategory.subCategories || []).map((s) => s.id);
+      const fromIdx = ids.indexOf(activeDrag.subCategoryId);
+      const toIdx = ids.indexOf(targetSubCategory.id);
+      if (fromIdx === -1 || toIdx === -1) return;
+      ids.splice(fromIdx, 1);
+      ids.splice(toIdx, 0, activeDrag.subCategoryId);
+      await onReorderSubCategories(targetCategory.id, ids);
+      return;
+    }
+
+    // 3. Move Product into target Category / Sub-Category
+    const pid = e.dataTransfer.getData('text/plain') || (activeDrag?.kind === 'product' ? activeDrag.productId : null);
     if (!pid) return;
 
     setExpandedCats((prev) => ({ ...prev, [targetCategory.id]: true }));
@@ -218,10 +266,10 @@ export function CategoryTreeManager({
         onDragStart={(e) => {
           e.dataTransfer.setData('text/plain', product.id);
           e.dataTransfer.effectAllowed = 'move';
-          setDraggedProductId(product.id);
+          setDragItem({ kind: 'product', productId: product.id });
         }}
         onDragEnd={() => {
-          setDraggedProductId(null);
+          setDragItem(null);
           setDropTarget(null);
         }}
         className={`group flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs transition select-none cursor-grab active:cursor-grabbing ${
@@ -363,9 +411,22 @@ export function CategoryTreeManager({
                   key={cat.id}
                   className="bg-white rounded-2xl border border-stone-200 shadow-2xs overflow-hidden"
                 >
-                  {/* Level 1: Category Header (Drop Target for direct category assignment) */}
+                  {/* Level 1: Category Header (Draggable for ranking + Drop Target) */}
                   <div
+                    draggable={!isEditingCat && !normalizedQuery}
+                    onDragStart={(e) => {
+                      if (isEditingCat || normalizedQuery) return;
+                      e.stopPropagation();
+                      e.dataTransfer.setData('application/x-pnr-category', cat.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      setDragItem({ kind: 'category', categoryId: cat.id });
+                    }}
+                    onDragEnd={() => {
+                      setDragItem(null);
+                      setDropTarget(null);
+                    }}
                     onDragOver={(e) => {
+                      if (dragItem?.kind === 'subcategory') return;
                       e.preventDefault();
                       e.dataTransfer.dropEffect = 'move';
                       if (
@@ -393,6 +454,14 @@ export function CategoryTreeManager({
                     }`}
                   >
                     <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                      {!normalizedQuery && (
+                        <span
+                          className="shrink-0 cursor-grab active:cursor-grabbing opacity-60 hover:opacity-100"
+                          title="Drag to reorder category ranking"
+                        >
+                          <GripVertical className="w-4 h-4" />
+                        </span>
+                      )}
                       <span className="shrink-0">
                         {isCatExpanded ? (
                           <ChevronDown className="w-4 h-4" />
@@ -586,14 +655,38 @@ export function CategoryTreeManager({
                                   : 'border-stone-200 bg-white'
                               }`}
                             >
-                              {/* Sub-Category Header */}
+                              {/* Sub-Category Header (Draggable for ranking) */}
                               <div
+                                draggable={!isEditingSub && !normalizedQuery}
+                                onDragStart={(e) => {
+                                  if (isEditingSub || normalizedQuery) return;
+                                  e.stopPropagation();
+                                  e.dataTransfer.setData('application/x-pnr-subcategory', sub.id);
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  setDragItem({
+                                    kind: 'subcategory',
+                                    categoryId: cat.id,
+                                    subCategoryId: sub.id,
+                                  });
+                                }}
+                                onDragEnd={() => {
+                                  setDragItem(null);
+                                  setDropTarget(null);
+                                }}
                                 onClick={() => {
                                   if (!isEditingSub) toggleSubCategory(sub.id);
                                 }}
                                 className="flex items-center justify-between px-3 py-2.5 cursor-pointer gap-2"
                               >
                                 <div className="flex items-center gap-2 flex-1 min-w-0">
+                                  {!normalizedQuery && (
+                                    <span
+                                      className="text-stone-300 hover:text-stone-600 shrink-0 cursor-grab active:cursor-grabbing"
+                                      title="Drag to reorder sub-category ranking"
+                                    >
+                                      <GripVertical className="w-3.5 h-3.5" />
+                                    </span>
+                                  )}
                                   <span className="text-stone-400 shrink-0">
                                     {isSubExpanded ? (
                                       <ChevronDown className="w-3.5 h-3.5" />

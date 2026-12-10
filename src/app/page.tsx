@@ -10,7 +10,7 @@ import { CartDrawer } from '@/components/cart/CartDrawer';
 import { MobileCartBar } from '@/components/cart/MobileCartBar';
 import { PageTracker } from '@/components/tracking/PageTracker';
 import { Footer } from '@/components/layout/Footer';
-import { MenuItem } from '@/types';
+import { Category, MenuItem } from '@/types';
 import { MENU_ITEMS } from '@/lib/data/mock-data';
 import {
   Sparkles,
@@ -142,6 +142,7 @@ const resolveCategoryFromParam = (param: string, availableCategories: string[]):
 export default function HomePage() {
   const { nearestOutlet, distanceKm, openLocationModal, deliveryAddress, hasSetLocation } = useLocation();
   const [items, setItems] = useState<MenuItem[]>(() => MENU_ITEMS);
+  const [categoriesData, setCategoriesData] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -154,19 +155,26 @@ export default function HomePage() {
     }
     return 'All';
   });
+  const [selectedSubCategory, setSelectedSubCategory] = useState<string>('All');
   const [dietaryFilter, setDietaryFilter] = useState<DietaryFilterType>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Fetch updated catalog for storewide master products
+  // Fetch updated catalog & category hierarchy for storewide master products
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetch('/api/products')
-      .then((res) => res.json())
-      .then((data) => {
-        if (active && data.success && Array.isArray(data.products)) {
-          setItems(data.products);
+    Promise.all([
+      fetch('/api/products').then((res) => res.json()).catch(() => null),
+      fetch('/api/categories').then((res) => res.json()).catch(() => null),
+    ])
+      .then(([prodData, catData]) => {
+        if (!active) return;
+        if (prodData?.success && Array.isArray(prodData.products)) {
+          setItems(prodData.products);
+        }
+        if (catData?.success && Array.isArray(catData.categories)) {
+          setCategoriesData(catData.categories);
         }
       })
       .catch(() => {
@@ -220,10 +228,54 @@ export default function HomePage() {
   // Group size variants (e.g. 1/2 KG & 1 KG) into single cards with size options
   const groupedItems = useMemo(() => groupProductVariants(items), [items]);
 
-  // Distinct categories list
+  // Distinct categories list ordered by admin ranking
   const categories = useMemo(() => {
-    return ['All', ...Array.from(new Set(groupedItems.map((i) => i.category)))];
-  }, [groupedItems]);
+    const itemCatNames = new Set(groupedItems.map((i) => i.category));
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+
+    categoriesData.forEach((c) => {
+      if (itemCatNames.has(c.name) && !seen.has(c.name)) {
+        seen.add(c.name);
+        ordered.push(c.name);
+      }
+    });
+    groupedItems.forEach((i) => {
+      if (!seen.has(i.category)) {
+        seen.add(i.category);
+        ordered.push(i.category);
+      }
+    });
+
+    return ['All', ...ordered];
+  }, [groupedItems, categoriesData]);
+
+  // Sub-categories for the currently selected category, ordered by admin ranking
+  const subCategories = useMemo(() => {
+    if (selectedCategory === 'All') return [];
+    const catItems = groupedItems.filter((i) => i.category === selectedCategory);
+    const activeCatDef = categoriesData.find((c) => c.name === selectedCategory);
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+
+    (activeCatDef?.subCategories || []).forEach((s) => {
+      const hasItems = catItems.some(
+        (i) => i.subCategoryId === s.id || i.subCategory === s.name
+      );
+      if (hasItems && !seen.has(s.name)) {
+        seen.add(s.name);
+        ordered.push(s.name);
+      }
+    });
+    catItems.forEach((i) => {
+      if (i.subCategory && !seen.has(i.subCategory)) {
+        seen.add(i.subCategory);
+        ordered.push(i.subCategory);
+      }
+    });
+
+    return ordered.length > 0 ? ['All', ...ordered] : [];
+  }, [selectedCategory, groupedItems, categoriesData]);
 
   // Sync category in URL query params without reloading the page
   const updateCategoryInUrl = (cat: string) => {
@@ -241,6 +293,7 @@ export default function HomePage() {
 
   const handleSelectCategory = (cat: string, scroll = true) => {
     setSelectedCategory(cat);
+    setSelectedSubCategory('All');
     updateCategoryInUrl(cat);
     if (scroll) {
       document.getElementById('bakery-catalog')?.scrollIntoView({ behavior: 'smooth' });
@@ -284,8 +337,11 @@ export default function HomePage() {
       if (dietaryFilter === 'NON_VEG' && item.isVeg) return false;
       if (dietaryFilter === 'GLUTEN_FREE' && !item.isGlutenFree) return false;
 
-      // 2. Category filter
+      // 2. Category & Sub-Category filter
       if (selectedCategory !== 'All' && item.category !== selectedCategory) {
+        return false;
+      }
+      if (selectedSubCategory !== 'All' && item.subCategory !== selectedSubCategory) {
         return false;
       }
 
@@ -302,7 +358,7 @@ export default function HomePage() {
 
       return true;
     });
-  }, [groupedItems, selectedCategory, dietaryFilter, searchQuery]);
+  }, [groupedItems, selectedCategory, selectedSubCategory, dietaryFilter, searchQuery]);
 
   const vegCount = useMemo(() => groupedItems.filter((i) => i.isVeg).length, [groupedItems]);
   const nonVegCount = useMemo(() => groupedItems.filter((i) => !i.isVeg).length, [groupedItems]);
@@ -637,6 +693,34 @@ export default function HomePage() {
               </div>
 
               {/* Product Cards Grid */}
+              {subCategories.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+                  {subCategories.map((sub) => {
+                    const count =
+                      sub === 'All'
+                        ? groupedItems.filter((i) => i.category === selectedCategory).length
+                        : groupedItems.filter(
+                            (i) => i.category === selectedCategory && i.subCategory === sub
+                          ).length;
+                    return (
+                      <button
+                        key={sub}
+                        type="button"
+                        onClick={() => setSelectedSubCategory(sub)}
+                        className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1 ${
+                          selectedSubCategory === sub
+                            ? 'bg-amber-700 text-white shadow-2xs'
+                            : 'bg-amber-50/70 hover:bg-amber-100 text-amber-900 border border-amber-200/70'
+                        }`}
+                      >
+                        <span>{sub}</span>
+                        <span className="text-[10px] opacity-80">({count})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {filteredItems.length === 0 ? (
                 <div className="p-10 text-center bg-stone-50 rounded-3xl border border-stone-200 space-y-3">
                   <Package className="w-10 h-10 text-stone-400 mx-auto" />

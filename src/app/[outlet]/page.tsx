@@ -41,6 +41,10 @@ export default async function OutletPage({
   const alternativeOutlet = allOutlets.find(
     (o) => o.slug !== outletSlug && isB2COutletAcceptingOrders(o, simDate).isAccepting
   );
+  const [, categoriesData] = await Promise.all([
+    orderStore.getMasterProductsAsync(),
+    orderStore.getCategoriesAsync(),
+  ]);
   const menuItems = orderStore.getMenuItems(outletSlug);
   const outletCampaigns = orderStore
     .getCampaigns()
@@ -194,6 +198,7 @@ export default async function OutletPage({
         <main className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full">
           <MenuCatalogSection
             items={menuItems}
+            categoriesData={categoriesData}
             outletSlug={outlet.slug}
             title={`Fresh Menu (${outlet.area})`}
             subtitle={`Small batch bakes prepared daily at ${outlet.name}. Express delivery across Nashik.`}

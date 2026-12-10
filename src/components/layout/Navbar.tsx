@@ -8,6 +8,7 @@ import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { useLocation } from '@/context/LocationContext';
 import { OUTLETS } from '@/lib/data/mock-data';
+import type { Category, MenuItem } from '@/types';
 import {
   ShoppingBag,
   MapPin,
@@ -108,6 +109,38 @@ export function Navbar({ currentOutletSlug, currentCampaignSlug }: NavbarProps) 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [navSearch, setNavSearch] = useState('');
   const [selectedDietary, setSelectedDietary] = useState<'ALL' | 'VEG' | 'NON_VEG'>('ALL');
+  const [liveCategories, setLiveCategories] = useState<CategoryNavDef[]>(CATEGORY_DIRECTORY);
+
+  // Sync live categories, sub-categories, ranking & product counts from backend
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch('/api/categories').then((r) => r.json()).catch(() => null),
+      fetch('/api/products').then((r) => r.json()).catch(() => null),
+    ]).then(([catRes, prodRes]) => {
+      if (!active || !catRes?.success || !Array.isArray(catRes.categories)) return;
+      const products: MenuItem[] = prodRes?.success && Array.isArray(prodRes.products) ? prodRes.products : [];
+      const fallbackById = new Map(CATEGORY_DIRECTORY.map((c) => [c.id, c]));
+      const mapped: CategoryNavDef[] = catRes.categories.map((cat: Category) => {
+        const fallback = fallbackById.get(cat.id);
+        const count = products.length > 0
+          ? products.filter((p) => p.category === cat.name).length
+          : (fallback?.count ?? 0);
+        return {
+          id: cat.id,
+          name: cat.name,
+          count,
+          description: cat.description || fallback?.description || 'Fresh artisanal bakery selection',
+          subCategoriesPreview: (cat.subCategories || []).map((s) => s.name),
+          iconType: fallback?.iconType || 'cake',
+        };
+      });
+      if (mapped.length > 0) setLiveCategories(mapped);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Lock body scroll and prevent background bounce when mobile drawer is open
   useEffect(() => {
@@ -511,7 +544,7 @@ export function Navbar({ currentOutletSlug, currentCampaignSlug }: NavbarProps) 
                     Product Categories
                   </span>
                   <div className="space-y-2">
-                    {CATEGORY_DIRECTORY.map((cat) => (
+                    {liveCategories.map((cat) => (
                       <button
                         key={cat.id}
                         type="button"

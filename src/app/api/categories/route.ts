@@ -141,6 +141,45 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      case 'REORDER_CATEGORIES': {
+        const { orderedCategoryIds } = body;
+        if (!Array.isArray(orderedCategoryIds)) {
+          return NextResponse.json(
+            { success: false, error: 'orderedCategoryIds array is required' },
+            { status: 400 }
+          );
+        }
+        const categories = await orderStore.reorderCategories(orderedCategoryIds);
+        return NextResponse.json({
+          success: true,
+          message: 'Category ranking updated',
+          categories,
+        });
+      }
+
+      case 'REORDER_SUB_CATEGORIES': {
+        const { categoryId, orderedSubCategoryIds } = body;
+        if (!categoryId || !Array.isArray(orderedSubCategoryIds)) {
+          return NextResponse.json(
+            { success: false, error: 'categoryId and orderedSubCategoryIds array are required' },
+            { status: 400 }
+          );
+        }
+        const category = await orderStore.reorderSubCategories(categoryId, orderedSubCategoryIds);
+        if (!category) {
+          return NextResponse.json(
+            { success: false, error: 'Category not found' },
+            { status: 404 }
+          );
+        }
+        return NextResponse.json({
+          success: true,
+          message: `Sub-category ranking updated for "${category.name}"`,
+          category,
+          categories: orderStore.getCategories(),
+        });
+      }
+
       default:
         return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
     }

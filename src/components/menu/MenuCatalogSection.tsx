@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { MenuItem } from '@/types';
+import { Category, MenuItem } from '@/types';
 import { MenuItemCard } from './MenuItemCard';
 import { Package, Sparkles, Copy, Check } from 'lucide-react';
 import { DietarySymbol, GlutenFreeSymbol } from '@/components/ui/DietarySymbol';
@@ -10,6 +10,7 @@ import { groupProductVariants } from '@/lib/utils/product-variants';
 
 interface MenuCatalogSectionProps {
   items: MenuItem[];
+  categoriesData?: Category[];
   outletSlug: string;
   title?: string;
   subtitle?: string;
@@ -19,18 +20,64 @@ export type DietaryFilterType = 'ALL' | 'VEG' | 'NON_VEG' | 'GLUTEN_FREE';
 
 export function MenuCatalogSection({
   items,
+  categoriesData = [],
   outletSlug,
   title = 'Fresh Counter Menu',
   subtitle = 'Baked in small batches throughout the day. Express delivery across Nashik.',
 }: MenuCatalogSectionProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedSubCategory, setSelectedSubCategory] = useState<string>('All');
   const [dietaryFilter, setDietaryFilter] = useState<DietaryFilterType>('ALL');
 
   const groupedItems = useMemo(() => groupProductVariants(items), [items]);
 
   const categories = useMemo(() => {
-    return ['All', ...Array.from(new Set(groupedItems.map((i) => i.category)))];
-  }, [groupedItems]);
+    const itemCatNames = new Set(groupedItems.map((i) => i.category));
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+
+    // Preserve admin-ranked category order first
+    categoriesData.forEach((c) => {
+      if (itemCatNames.has(c.name) && !seen.has(c.name)) {
+        seen.add(c.name);
+        ordered.push(c.name);
+      }
+    });
+    groupedItems.forEach((i) => {
+      if (!seen.has(i.category)) {
+        seen.add(i.category);
+        ordered.push(i.category);
+      }
+    });
+
+    return ['All', ...ordered];
+  }, [groupedItems, categoriesData]);
+
+  const subCategories = useMemo(() => {
+    if (selectedCategory === 'All') return [];
+    const catItems = groupedItems.filter((i) => i.category === selectedCategory);
+    const activeCatDef = categoriesData.find((c) => c.name === selectedCategory);
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+
+    (activeCatDef?.subCategories || []).forEach((s) => {
+      const hasItems = catItems.some(
+        (i) => i.subCategoryId === s.id || i.subCategory === s.name
+      );
+      if (hasItems && !seen.has(s.name)) {
+        seen.add(s.name);
+        ordered.push(s.name);
+      }
+    });
+    catItems.forEach((i) => {
+      if (i.subCategory && !seen.has(i.subCategory)) {
+        seen.add(i.subCategory);
+        ordered.push(i.subCategory);
+      }
+    });
+
+    return ordered.length > 0 ? ['All', ...ordered] : [];
+  }, [selectedCategory, groupedItems, categoriesData]);
 
   // Sync category in URL query params without reloading the page
   const updateCategoryInUrl = (cat: string) => {
@@ -48,6 +95,7 @@ export function MenuCatalogSection({
 
   const handleSelectCategory = (cat: string) => {
     setSelectedCategory(cat);
+    setSelectedSubCategory('All');
     updateCategoryInUrl(cat);
   };
 
@@ -83,8 +131,11 @@ export function MenuCatalogSection({
 
   const filteredItems = useMemo(() => {
     return groupedItems.filter((item) => {
-      // 1. Category Filter
+      // 1. Category & Sub-Category Filter
       if (selectedCategory !== 'All' && item.category !== selectedCategory) {
+        return false;
+      }
+      if (selectedSubCategory !== 'All' && item.subCategory !== selectedSubCategory) {
         return false;
       }
       // 2. Dietary Filter
@@ -99,7 +150,7 @@ export function MenuCatalogSection({
       }
       return true;
     });
-  }, [groupedItems, selectedCategory, dietaryFilter]);
+  }, [groupedItems, selectedCategory, selectedSubCategory, dietaryFilter]);
 
   const vegCount = useMemo(() => groupedItems.filter((i) => i.isVeg).length, [groupedItems]);
   const nonVegCount = useMemo(() => groupedItems.filter((i) => !i.isVeg).length, [groupedItems]);
@@ -214,6 +265,35 @@ export function MenuCatalogSection({
           );
         })}
       </div>
+
+      {/* Sub-Category Pills Navigation */}
+      {subCategories.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+          {subCategories.map((sub) => {
+            const count =
+              sub === 'All'
+                ? groupedItems.filter((i) => i.category === selectedCategory).length
+                : groupedItems.filter(
+                    (i) => i.category === selectedCategory && i.subCategory === sub
+                  ).length;
+            return (
+              <button
+                key={sub}
+                type="button"
+                onClick={() => setSelectedSubCategory(sub)}
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1 ${
+                  selectedSubCategory === sub
+                    ? 'bg-amber-700 text-white shadow-2xs'
+                    : 'bg-amber-50/70 hover:bg-amber-100 text-amber-900 border border-amber-200/70'
+                }`}
+              >
+                <span>{sub}</span>
+                <span className="text-[10px] opacity-80">({count})</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Products Grid */}
       {filteredItems.length === 0 ? (
