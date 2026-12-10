@@ -1339,6 +1339,10 @@ export const orderStore = {
         updates.originalPrice !== undefined
           ? Number(updates.originalPrice)
           : current.originalPrice,
+      image:
+        updates.image !== undefined
+          ? updates.image.trim() || '/images/no-image-available.png'
+          : current.image,
       isVeg: isVegUpdated,
       isGlutenFree: isGlutenFreeUpdated,
     };
@@ -1385,7 +1389,7 @@ export const orderStore = {
         if (updates.category) stock.category = updates.category;
         if (updates.isVeg !== undefined) stock.isVeg = updates.isVeg;
         if (updates.isGlutenFree !== undefined) stock.isGlutenFree = updates.isGlutenFree;
-        if (updates.image) stock.image = updates.image;
+        if (updates.image !== undefined) stock.image = updated.image;
       }
     });
 

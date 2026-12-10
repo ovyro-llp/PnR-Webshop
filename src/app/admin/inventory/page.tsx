@@ -881,7 +881,7 @@ export default function OutletInventoryPage() {
             price: Number(editingProduct.price),
             originalPrice: editingProduct.originalPrice ? Number(editingProduct.originalPrice) : undefined,
             description: editingProduct.description,
-            image: editingProduct.image,
+            image: editingProduct.image?.trim() || '/images/no-image-available.png',
             isVeg: editingProduct.isVeg,
             isGlutenFree: editingProduct.isGlutenFree,
             isArchived: editingProduct.isArchived,
@@ -2114,6 +2114,17 @@ export default function OutletInventoryPage() {
                     }
                     className="flex-1 px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 font-mono focus:bg-white focus:outline-none"
                   />
+                  {newProductForm.image && (
+                    <button
+                      type="button"
+                      onClick={() => setNewProductForm({ ...newProductForm, image: '' })}
+                      className="px-2.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold flex items-center gap-1 transition cursor-pointer shrink-0"
+                      title="Remove selected photo"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Clear</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -2635,6 +2646,25 @@ export default function OutletInventoryPage() {
                     <ImageIcon className="w-4 h-4 text-stone-500" />
                     <span>Library</span>
                   </button>
+
+                  {editingProduct.image &&
+                    editingProduct.image !== '/images/no-image-available.png' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            image: '/images/no-image-available.png',
+                          })
+                        }
+                        data-testid="remove-product-photo-btn"
+                        className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        title="Remove product photo and reset to placeholder"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>Remove Photo</span>
+                      </button>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-2 pt-1">
