@@ -7,6 +7,9 @@ interface MagicCheckoutAddressRequest {
   id?: string;
   zipcode?: string;
   pincode?: string;
+  postal_code?: string;
+  zip?: string;
+  city?: string;
   state_code?: string;
   country?: string;
 }
@@ -49,6 +52,8 @@ export async function POST(req: NextRequest) {
       ? body.addresses
       : body?.address
       ? [body.address]
+      : body?.zipcode || body?.pincode || body?.postal_code
+      ? [body]
       : [];
 
     const outlets = (await orderStore.getOutletsAsync()) || orderStore.getOutlets();
@@ -58,8 +63,15 @@ export async function POST(req: NextRequest) {
       : outlets.some((o) => isB2COutletAcceptingOrders(o).isAccepting);
 
     const evaluated = rawAddresses.map((addr, idx) => {
-      const zipcode = String(addr?.zipcode || addr?.pincode || '').replace(/\D/g, '').slice(0, 6);
-      const serviceable = anyOutletOpen && isNashikServiceablePincode(zipcode);
+      const zipcode = String(
+        addr?.zipcode || addr?.pincode || addr?.postal_code || addr?.zip || ''
+      )
+        .replace(/\D/g, '')
+        .slice(0, 6);
+      const cityLower = String(addr?.city || '').toLowerCase();
+      const serviceable =
+        anyOutletOpen &&
+        (isNashikServiceablePincode(zipcode) || cityLower.includes('nashik') || cityLower.includes('nasik'));
 
       return {
         id: addr?.id !== undefined ? String(addr.id) : String(idx),

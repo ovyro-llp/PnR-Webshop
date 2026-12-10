@@ -30,9 +30,8 @@ export function isNashikServiceablePincode(pincode?: string): boolean {
   const clean = pincode.replace(/\D/g, '').slice(0, 6);
   if (clean.length !== 6) return false;
   if (NASHIK_PINCODE_CENTROIDS[clean]) return true;
-  // General Nashik urban & peri-urban pincode range (422001 - 422222)
-  const num = parseInt(clean, 10);
-  return num >= 422001 && num <= 422222;
+  // All Nashik city & district pincodes start with 422 (422001 - 422999)
+  return clean.startsWith('422');
 }
 
 function isWithinNashikBounds(lat: number, lng: number): boolean {
