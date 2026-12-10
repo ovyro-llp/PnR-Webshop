@@ -1151,7 +1151,7 @@ export const orderStore = {
           if (
             masterItem &&
             masterItem.category === 'Celebration Cakes' &&
-            masterItem.subCategory === 'Chocolate Cakes' &&
+            (masterItem.subCategory === 'Chocolate Cakes' || masterItem.subCategory === 'Signature Cakes') &&
             masterItem.id !== 'item-159' &&
             dbItem.name !== masterItem.name &&
             dbItem.name.replace(/\bChocolate\b/g, 'Choco') === masterItem.name

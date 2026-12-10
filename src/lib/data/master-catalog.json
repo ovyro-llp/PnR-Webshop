@@ -3730,7 +3730,7 @@
   },
   {
     "id": "item-163",
-    "name": "Chocolate Toffee Caramel Cake (1/2 KG)",
+    "name": "Choco Toffee Caramel Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Signature Cakes",
@@ -3749,11 +3749,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-toffee-caramel-cake-1-2-kg"
+    "slug": "choco-toffee-caramel-cake-1-2-kg"
   },
   {
     "id": "item-164",
-    "name": "Chocolate Toffee Caramel Cake (1 KG)",
+    "name": "Choco Toffee Caramel Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Signature Cakes",
@@ -3772,11 +3772,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-toffee-caramel-cake-1-kg"
+    "slug": "choco-toffee-caramel-cake-1-kg"
   },
   {
     "id": "item-165",
-    "name": "Chocolate Hazeltine Cake (1/2 KG)",
+    "name": "Choco Hazeltine Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Signature Cakes",
@@ -3795,11 +3795,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-hazeltine-cake-1-2-kg"
+    "slug": "choco-hazeltine-cake-1-2-kg"
   },
   {
     "id": "item-166",
-    "name": "Chocolate Hazeltine Cake (1 KG)",
+    "name": "Choco Hazeltine Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Signature Cakes",
@@ -3818,11 +3818,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-hazeltine-cake-1-kg"
+    "slug": "choco-hazeltine-cake-1-kg"
   },
   {
     "id": "item-167",
-    "name": "Mud Chocolate Cake (1/2 KG)",
+    "name": "Mud Choco Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Signature Cakes",
@@ -3841,11 +3841,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "mud-chocolate-cake-1-2-kg"
+    "slug": "mud-choco-cake-1-2-kg"
   },
   {
     "id": "item-168",
-    "name": "Mud Chocolate Cake (1 KG)",
+    "name": "Mud Choco Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Signature Cakes",
@@ -3864,7 +3864,7 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "mud-chocolate-cake-1-kg"
+    "slug": "mud-choco-cake-1-kg"
   },
   {
     "id": "item-169",
@@ -3914,7 +3914,7 @@
   },
   {
     "id": "item-171",
-    "name": "Chocolate Walnut Crunchy Cake (1/2 KG)",
+    "name": "Choco Walnut Crunchy Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Signature Cakes",
@@ -3933,11 +3933,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-walnut-crunchy-cake-1-2-kg"
+    "slug": "choco-walnut-crunchy-cake-1-2-kg"
   },
   {
     "id": "item-172",
-    "name": "Chocolate Walnut Crunchy Cake (1 KG)",
+    "name": "Choco Walnut Crunchy Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Signature Cakes",
@@ -3956,7 +3956,7 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-walnut-crunchy-cake-1-kg"
+    "slug": "choco-walnut-crunchy-cake-1-kg"
   },
   {
     "id": "item-173",
