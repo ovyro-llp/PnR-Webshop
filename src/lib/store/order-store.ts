@@ -1149,6 +1149,18 @@ export const orderStore = {
           }
           const masterItem = MENU_ITEMS.find((m) => m.id === dbItem.id);
           if (
+            masterItem &&
+            masterItem.category === 'Celebration Cakes' &&
+            masterItem.subCategory === 'Chocolate Cakes' &&
+            masterItem.id !== 'item-159' &&
+            dbItem.name !== masterItem.name &&
+            dbItem.name.replace(/\bChocolate\b/g, 'Choco') === masterItem.name
+          ) {
+            dbItem.name = masterItem.name;
+            dbItem.slug = masterItem.slug || slugify(masterItem.name);
+            hasImageUpdates = true;
+          }
+          if (
             masterItem?.image &&
             (masterItem.image.startsWith('/images/cakes/') || masterItem.image.startsWith('/images/products/')) &&
             (!dbItem.image || dbItem.image.includes('unsplash.com') || dbItem.image.startsWith('/api/media/'))
@@ -1160,6 +1172,15 @@ export const orderStore = {
             hasImageUpdates = true;
           }
         });
+
+        const dbIds = new Set(dbProducts.map((p) => p.id));
+        const missingCheesecakes = MENU_ITEMS.filter(
+          (m) => m.subCategory === 'Cheesecakes' && !dbIds.has(m.id)
+        );
+        if (missingCheesecakes.length > 0) {
+          dbProducts.push(...missingCheesecakes);
+          hasImageUpdates = true;
+        }
 
         if (hasImageUpdates) {
           orderRepository.saveMasterProducts(dbProducts).catch(() => {});

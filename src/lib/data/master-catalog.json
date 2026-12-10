@@ -3086,7 +3086,7 @@
   },
   {
     "id": "item-135",
-    "name": "Chocolate Delight Cake (1/2 KG)",
+    "name": "Choco Delight Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3105,11 +3105,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-delight-cake-1-2-kg"
+    "slug": "choco-delight-cake-1-2-kg"
   },
   {
     "id": "item-136",
-    "name": "Chocolate Delight Cake (1 KG)",
+    "name": "Choco Delight Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3128,11 +3128,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-delight-cake-1-kg"
+    "slug": "choco-delight-cake-1-kg"
   },
   {
     "id": "item-137",
-    "name": "Chocolate Chip Delight Cake (1/2 KG)",
+    "name": "Choco Chip Delight Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3151,11 +3151,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-chip-delight-cake-1-2-kg"
+    "slug": "choco-chip-delight-cake-1-2-kg"
   },
   {
     "id": "item-138",
-    "name": "Chocolate Chip Delight Cake (1 KG)",
+    "name": "Choco Chip Delight Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3174,7 +3174,7 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-chip-delight-cake-1-kg"
+    "slug": "choco-chip-delight-cake-1-kg"
   },
   {
     "id": "item-139",
@@ -3270,7 +3270,7 @@
   },
   {
     "id": "item-143",
-    "name": "Chocolate Truffle Cake (1/2 KG)",
+    "name": "Choco Truffle Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3289,11 +3289,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-truffle-cake-1-2-kg"
+    "slug": "choco-truffle-cake-1-2-kg"
   },
   {
     "id": "item-144",
-    "name": "Chocolate Truffle Cake (1 KG)",
+    "name": "Choco Truffle Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3312,11 +3312,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-truffle-cake-1-kg"
+    "slug": "choco-truffle-cake-1-kg"
   },
   {
     "id": "item-145",
-    "name": "Vanilla White Chocolate Cake (1/2 KG)",
+    "name": "Vanilla White Choco Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3335,11 +3335,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "vanilla-white-chocolate-cake-1-2-kg"
+    "slug": "vanilla-white-choco-cake-1-2-kg"
   },
   {
     "id": "item-146",
-    "name": "Vanilla White Chocolate Cake (1 KG)",
+    "name": "Vanilla White Choco Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3358,11 +3358,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "vanilla-white-chocolate-cake-1-kg"
+    "slug": "vanilla-white-choco-cake-1-kg"
   },
   {
     "id": "item-147",
-    "name": "Chocolate Oreo Delight Cake (1/2 KG)",
+    "name": "Choco Oreo Delight Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3381,11 +3381,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-oreo-delight-cake-1-2-kg"
+    "slug": "choco-oreo-delight-cake-1-2-kg"
   },
   {
     "id": "item-148",
-    "name": "Chocolate Cookie Delight Cake (1 KG)",
+    "name": "Choco Cookie Delight Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3404,7 +3404,7 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-cookie-delight-cake-1-kg"
+    "slug": "choco-cookie-delight-cake-1-kg"
   },
   {
     "id": "item-149",
@@ -3454,7 +3454,7 @@
   },
   {
     "id": "item-151",
-    "name": "Chocolate Truffle Nougat Cake (1/2 KG)",
+    "name": "Choco Truffle Nougat Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3473,11 +3473,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-truffle-nougat-cake-1-2-kg"
+    "slug": "choco-truffle-nougat-cake-1-2-kg"
   },
   {
     "id": "item-152",
-    "name": "Chocolate Truffle Nougat Cake (1 KG)",
+    "name": "Choco Truffle Nougat Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3496,11 +3496,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-truffle-nougat-cake-1-kg"
+    "slug": "choco-truffle-nougat-cake-1-kg"
   },
   {
     "id": "item-153",
-    "name": "Irish Chocolate Cake (1/2 KG)",
+    "name": "Irish Choco Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3519,11 +3519,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "irish-chocolate-cake-1-2-kg"
+    "slug": "irish-choco-cake-1-2-kg"
   },
   {
     "id": "item-154",
-    "name": "Irish Chocolate Cake (1 KG)",
+    "name": "Irish Choco Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3542,11 +3542,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "irish-chocolate-cake-1-kg"
+    "slug": "irish-choco-cake-1-kg"
   },
   {
     "id": "item-155",
-    "name": "Chocolate Delight Rose Cake (1/2 KG)",
+    "name": "Choco Delight Rose Cake (1/2 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3565,11 +3565,11 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-delight-rose-cake-1-2-kg"
+    "slug": "choco-delight-rose-cake-1-2-kg"
   },
   {
     "id": "item-156",
-    "name": "Chocolate Delight Rose Cake (1 KG)",
+    "name": "Choco Delight Rose Cake (1 KG)",
     "description": "",
     "category": "Celebration Cakes",
     "subCategory": "Chocolate Cakes",
@@ -3588,7 +3588,7 @@
     "isAvailable": true,
     "stockQuantity": 25,
     "isArchived": false,
-    "slug": "chocolate-delight-rose-cake-1-kg"
+    "slug": "choco-delight-rose-cake-1-kg"
   },
   {
     "id": "item-157",
@@ -4026,6 +4026,282 @@
     "stockQuantity": 25,
     "isArchived": false,
     "slug": "baked-cheesecake-1-2-kg"
+  },
+  {
+    "id": "item-214",
+    "name": "Biscoff Cold Cheesecake (1/2 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 1300,
+    "originalPrice": 1495,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": true,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "biscoff-cold-cheesecake-1-2-kg"
+  },
+  {
+    "id": "item-215",
+    "name": "Blueberry Cold Cheesecake (1/2 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 1300,
+    "originalPrice": 1495,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": true,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "blueberry-cold-cheesecake-1-2-kg"
+  },
+  {
+    "id": "item-216",
+    "name": "Chocolate Cold Cheesecake (1/2 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 1300,
+    "originalPrice": 1495,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": true,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "chocolate-cold-cheesecake-1-2-kg"
+  },
+  {
+    "id": "item-217",
+    "name": "Hazeltine Cold Cheesecake (1/2 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 1300,
+    "originalPrice": 1495,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": true,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "hazeltine-cold-cheesecake-1-2-kg"
+  },
+  {
+    "id": "item-218",
+    "name": "Biscoff Cold Cheesecake (1 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 2600,
+    "originalPrice": 2990,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": true,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "biscoff-cold-cheesecake-1-kg"
+  },
+  {
+    "id": "item-219",
+    "name": "Blueberry Cold Cheesecake (1 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 2600,
+    "originalPrice": 2990,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": true,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "blueberry-cold-cheesecake-1-kg"
+  },
+  {
+    "id": "item-220",
+    "name": "Chocolate Cold Cheesecake (1 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 2600,
+    "originalPrice": 2990,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": true,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "chocolate-cold-cheesecake-1-kg"
+  },
+  {
+    "id": "item-221",
+    "name": "Hazeltine Cold Cheesecake (1 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 2600,
+    "originalPrice": 2990,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": true,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "hazeltine-cold-cheesecake-1-kg"
+  },
+  {
+    "id": "item-222",
+    "name": "Biscoff Baked Cheesecake (1/2 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 1300,
+    "originalPrice": 1495,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": false,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "biscoff-baked-cheesecake-1-2-kg"
+  },
+  {
+    "id": "item-223",
+    "name": "Blueberry Baked Cheesecake (1/2 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 1300,
+    "originalPrice": 1495,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": false,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "blueberry-baked-cheesecake-1-2-kg"
+  },
+  {
+    "id": "item-224",
+    "name": "Chocolate Baked Cheesecake (1/2 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 1300,
+    "originalPrice": 1495,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": false,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "chocolate-baked-cheesecake-1-2-kg"
+  },
+  {
+    "id": "item-225",
+    "name": "Hazeltine Baked Cheesecake (1/2 KG)",
+    "description": "",
+    "category": "Celebration Cakes",
+    "subCategory": "Cheesecakes",
+    "price": 1300,
+    "originalPrice": 1495,
+    "image": "/images/no-image-available.png",
+    "isVeg": true,
+    "isBestseller": false,
+    "isSpicy": false,
+    "preparationTimeMinutes": 25,
+    "availableOutlets": [
+      "cycle-circle",
+      "nd-patel-road",
+      "gangapur-road"
+    ],
+    "isAvailable": true,
+    "stockQuantity": 25,
+    "isArchived": false,
+    "slug": "hazeltine-baked-cheesecake-1-2-kg"
   },
   {
     "id": "item-176",
