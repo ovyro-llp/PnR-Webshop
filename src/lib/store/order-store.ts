@@ -1142,6 +1142,10 @@ export const orderStore = {
       const dbProducts = await orderRepository.getMasterProducts();
       if (dbProducts && Array.isArray(dbProducts) && dbProducts.length > 20) {
         let hasImageUpdates = false;
+        const chocoMigrationDone = await orderRepository
+          .getSystemSetting<boolean>('catalog_choco_rename_v1_done')
+          .catch(() => false);
+
         dbProducts.forEach((dbItem) => {
           if (!dbItem.slug) {
             dbItem.slug = slugify(dbItem.name);
@@ -1149,6 +1153,7 @@ export const orderStore = {
           }
           const masterItem = MENU_ITEMS.find((m) => m.id === dbItem.id);
           if (
+            !chocoMigrationDone &&
             masterItem &&
             masterItem.category === 'Celebration Cakes' &&
             (masterItem.subCategory === 'Chocolate Cakes' || masterItem.subCategory === 'Signature Cakes') &&
@@ -1184,6 +1189,11 @@ export const orderStore = {
 
         if (hasImageUpdates) {
           orderRepository.saveMasterProducts(dbProducts).catch(() => {});
+        }
+        if (!chocoMigrationDone) {
+          orderRepository
+            .saveSystemSetting('catalog_choco_rename_v1_done', true)
+            .catch(() => {});
         }
         globalThis.__PNR_MASTER_PRODUCTS__ = dbProducts;
       } else {
