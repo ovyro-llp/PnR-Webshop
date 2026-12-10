@@ -15,14 +15,19 @@ export function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 sm:gap-10">
           {/* Brand & Story */}
           <div className="space-y-3 md:col-span-2">
-            <Link href="/" className="inline-block relative h-10 w-36">
-              <Image
-                src="https://puffsnrolls.com/wp-content/uploads/2025/12/banner-logo.png"
-                alt="Puffs 'n' Rolls"
-                fill
-                sizes="144px"
-                className="object-contain brightness-0 invert"
-              />
+            <Link
+              href="/"
+              className="inline-flex items-center justify-center bg-white rounded-xl px-3 py-1.5 shadow-xs"
+            >
+              <div className="relative h-9 w-32">
+                <Image
+                  src="https://puffsnrolls.com/wp-content/uploads/2025/12/banner-logo.png"
+                  alt="Puffs 'n' Rolls"
+                  fill
+                  sizes="128px"
+                  className="object-contain"
+                />
+              </div>
             </Link>
             <p className="text-stone-400 text-xs leading-relaxed max-w-md">
               Where Every Bite Unrolls Happiness. Handcrafting Nashik&apos;s favorite flaky puffs, artisan rolls, and decadent celebration cakes since 2001. Delivered fresh from your local bakery kitchen.
