@@ -765,15 +765,10 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
                         <p className="text-[11px] text-stone-500 mt-0.5">
                           Instant UPI (GPay, PhonePe, Paytm), Cards, NetBanking &amp; Wallets
                         </p>
-                        {customer.coordinates ? (
+                        {customer.coordinates && (
                           <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-emerald-700 font-semibold bg-emerald-50/80 px-2 py-0.5 rounded-md border border-emerald-200/60 w-fit">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
                             <span>Delivery Location Confirmed</span>
-                          </div>
-                        ) : (
-                          <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-amber-800 font-medium bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/80 w-fit">
-                            <MapPin className="w-3 h-3 text-amber-600 shrink-0" />
-                            <span>Map pin required for delivery</span>
                           </div>
                         )}
                       </div>

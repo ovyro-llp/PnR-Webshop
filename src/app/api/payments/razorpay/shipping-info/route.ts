@@ -6,29 +6,45 @@ import { isNashikServiceablePincode } from '@/lib/location/forward-geocode';
 interface MagicCheckoutAddressRequest {
   id?: string;
   zipcode?: string;
+  pincode?: string;
   state_code?: string;
   country?: string;
+}
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Razorpay-Signature',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
 /**
  * GET health-check for browser verification & Razorpay Dashboard URL validation
  */
 export async function GET() {
-  return NextResponse.json({
-    ok: true,
-    service: 'Razorpay Magic Checkout Shipping-Info API',
-    method: 'POST',
-  });
+  return NextResponse.json(
+    {
+      ok: true,
+      service: 'Razorpay Magic Checkout Shipping-Info API',
+      method: 'POST',
+    },
+    { headers: CORS_HEADERS }
+  );
 }
 
 /**
  * Razorpay Magic Checkout Shipping-Info API
  * Registered in Razorpay Dashboard -> Magic Checkout -> Shipping Setup (API Type).
- * Evaluates Nashik pincode serviceability and returns free shipping (0 paise).
+ * Evaluates Nashik pincode serviceability and returns free prepaid shipping (no COD).
  */
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
+    console.log('[Razorpay Shipping-Info Request]', JSON.stringify(body));
+
     const rawAddresses: MagicCheckoutAddressRequest[] = Array.isArray(body?.addresses)
       ? body.addresses
       : body?.address
@@ -42,11 +58,11 @@ export async function POST(req: NextRequest) {
       : outlets.some((o) => isB2COutletAcceptingOrders(o).isAccepting);
 
     const evaluated = rawAddresses.map((addr, idx) => {
-      const zipcode = String(addr?.zipcode || '').replace(/\D/g, '').slice(0, 6);
+      const zipcode = String(addr?.zipcode || addr?.pincode || '').replace(/\D/g, '').slice(0, 6);
       const serviceable = anyOutletOpen && isNashikServiceablePincode(zipcode);
 
       return {
-        id: addr?.id || `addr_${idx}`,
+        id: addr?.id !== undefined ? String(addr.id) : String(idx),
         zipcode,
         state_code: addr?.state_code || 'MH',
         country: addr?.country || 'IN',
@@ -54,12 +70,11 @@ export async function POST(req: NextRequest) {
         cod: false,
         codable: false,
         cod_serviceable: false,
-        shipping_fee: 0, // Free doorstep delivery
+        shipping_fee: 0,
         cod_fee: 0,
-        estimated_delivery_days: 0,
         shipping_methods: [
           {
-            id: 'express_bakery_delivery',
+            id: '1',
             name: 'Express Bakery Delivery',
             description: serviceable
               ? 'Free same-day doorstep delivery across Nashik'
@@ -67,22 +82,23 @@ export async function POST(req: NextRequest) {
             serviceable,
             shipping_fee: 0,
             cod: false,
-            codable: false,
-            cod_serviceable: false,
             cod_fee: 0,
           },
         ],
       };
     });
 
-    return NextResponse.json({
-      addresses: evaluated,
-    });
+    return NextResponse.json(
+      {
+        addresses: evaluated,
+      },
+      { headers: CORS_HEADERS }
+    );
   } catch (error) {
     console.error('[Razorpay Shipping-Info] Error:', error);
     return NextResponse.json(
       { addresses: [] },
-      { status: 200 }
+      { status: 200, headers: CORS_HEADERS }
     );
   }
 }
