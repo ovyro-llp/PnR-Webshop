@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useLocation } from '@/context/LocationContext';
 import { OUTLETS } from '@/lib/data/mock-data';
 import type { Category, MenuItem } from '@/types';
+import { CategoryIcon } from '@/lib/utils/category-icons';
 import {
   ShoppingBag,
   MapPin,
@@ -39,7 +40,7 @@ interface CategoryNavDef {
   count: number;
   description: string;
   subCategoriesPreview: string[];
-  iconType: 'cake' | 'pastry' | 'puff' | 'cookie' | 'tea-cake' | 'bread';
+  icon: string;
 }
 
 const CATEGORY_DIRECTORY: CategoryNavDef[] = [
@@ -49,7 +50,7 @@ const CATEGORY_DIRECTORY: CategoryNavDef[] = [
     count: 79,
     description: 'Fresh artisanal cakes in 1/2 KG & 1 KG',
     subCategoriesPreview: ['Chocolate', 'Signature', 'Fruit & Berry', 'Cheesecakes', 'Sin Cakes'],
-    iconType: 'cake',
+    icon: 'cake',
   },
   {
     id: 'cat-pastries-desserts',
@@ -57,7 +58,7 @@ const CATEGORY_DIRECTORY: CategoryNavDef[] = [
     count: 51,
     description: 'Decadent individual pastries, mousses & doughnuts',
     subCategoriesPreview: ['Small Pastries', 'Large Pastries', 'Cheese Pastries', 'Doughnuts'],
-    iconType: 'pastry',
+    icon: 'cake-slice',
   },
   {
     id: 'cat-puffs-savories',
@@ -65,7 +66,7 @@ const CATEGORY_DIRECTORY: CategoryNavDef[] = [
     count: 32,
     description: 'Flaky bakery puffs, savory rolls & croissants',
     subCategoriesPreview: ['Puffs & Patties', 'Savory Rolls', 'Croissants', 'Fried Snacks'],
-    iconType: 'puff',
+    icon: 'croissant',
   },
   {
     id: 'cat-high-tea',
@@ -73,7 +74,7 @@ const CATEGORY_DIRECTORY: CategoryNavDef[] = [
     count: 21,
     description: 'Crispy special khari, sweet rusk toast & cookies',
     subCategoriesPreview: ['Special Khari', 'Rusk Toast', 'Healthy Cookies', 'Eggless'],
-    iconType: 'cookie',
+    icon: 'cookie',
   },
   {
     id: 'cat-tea-time-cakes',
@@ -81,7 +82,7 @@ const CATEGORY_DIRECTORY: CategoryNavDef[] = [
     count: 16,
     description: 'Traditional mawa cakes, fudgy brownies & muffins',
     subCategoriesPreview: ['Mawa Cakes', 'Brownies', 'Loaves', 'Muffins'],
-    iconType: 'tea-cake',
+    icon: 'coffee',
   },
   {
     id: 'cat-breads-daily',
@@ -89,7 +90,7 @@ const CATEGORY_DIRECTORY: CategoryNavDef[] = [
     count: 14,
     description: 'Fresh sandwich loaves, sourdough, pav & buns',
     subCategoriesPreview: ['Sandwich Loaves', 'Flavored Breads', 'Ladi Paav', 'Daily Buns'],
-    iconType: 'bread',
+    icon: 'wheat',
   },
 ];
 
@@ -132,7 +133,7 @@ export function Navbar({ currentOutletSlug, currentCampaignSlug }: NavbarProps) 
           count,
           description: cat.description || fallback?.description || 'Fresh artisanal bakery selection',
           subCategoriesPreview: (cat.subCategories || []).map((s) => s.name),
-          iconType: fallback?.iconType || 'cake',
+          icon: cat.icon || fallback?.icon || 'tag',
         };
       });
       if (mapped.length > 0) setLiveCategories(mapped);
@@ -216,25 +217,6 @@ export function Navbar({ currentOutletSlug, currentCampaignSlug }: NavbarProps) 
       } else {
         router.push('/#bakery-catalog');
       }
-    }
-  };
-
-  const renderCategoryIcon = (type: CategoryNavDef['iconType']) => {
-    switch (type) {
-      case 'cake':
-        return <Cake className="w-5 h-5 text-amber-700" />;
-      case 'pastry':
-        return <Sparkles className="w-5 h-5 text-amber-600" />;
-      case 'puff':
-        return <Flame className="w-5 h-5 text-rose-600" />;
-      case 'cookie':
-        return <Cookie className="w-5 h-5 text-amber-800" />;
-      case 'tea-cake':
-        return <Cake className="w-5 h-5 text-stone-700" />;
-      case 'bread':
-        return <Package className="w-5 h-5 text-amber-700" />;
-      default:
-        return <Sparkles className="w-5 h-5 text-amber-700" />;
     }
   };
 
@@ -553,7 +535,7 @@ export function Navbar({ currentOutletSlug, currentCampaignSlug }: NavbarProps) 
                       >
                         <div className="flex items-start gap-3 min-w-0">
                           <div className="w-9 h-9 rounded-xl bg-stone-100 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-amber-50 group-hover:text-amber-800 transition">
-                            {renderCategoryIcon(cat.iconType)}
+                            <CategoryIcon icon={cat.icon} categoryId={cat.id} categoryName={cat.name} className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
                             <span className="font-bold text-xs text-stone-900 block truncate group-hover:text-amber-900 transition">

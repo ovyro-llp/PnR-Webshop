@@ -329,6 +329,35 @@ export default function OutletInventoryPage() {
     }
   };
 
+  const handleUpdateCategoryIcon = async (categoryId: string, icon: string) => {
+    const previous = categories;
+    setCategories((prev) =>
+      prev.map((c) => (c.id === categoryId ? { ...c, icon } : c))
+    );
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPDATE_CATEGORY',
+          categoryId,
+          icon,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.categories) {
+        setCategories(data.categories);
+        setStatusMessage('Category icon updated');
+        setTimeout(() => setStatusMessage(''), 3000);
+      } else {
+        setCategories(previous);
+      }
+    } catch (err) {
+      console.error('Error updating category icon:', err);
+      setCategories(previous);
+    }
+  };
+
   const handleUpdateSubCategory = async (
     categoryId: string,
     subCategoryId: string,
@@ -2837,6 +2866,7 @@ export default function OutletInventoryPage() {
           onMoveProduct={handleMoveProductCategory}
           onCreateCategory={handleCreateCategory}
           onUpdateCategory={handleUpdateCategory}
+          onUpdateCategoryIcon={handleUpdateCategoryIcon}
           onDeleteCategory={handleDeleteCategory}
           onCreateSubCategory={handleCreateSubCategory}
           onUpdateSubCategory={handleUpdateSubCategory}

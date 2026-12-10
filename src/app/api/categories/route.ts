@@ -21,14 +21,14 @@ export async function POST(request: NextRequest) {
 
     switch (action) {
       case 'CREATE_CATEGORY': {
-        const { name, description } = body;
+        const { name, description, icon } = body;
         if (!name || !name.trim()) {
           return NextResponse.json(
             { success: false, error: 'Category name is required' },
             { status: 400 }
           );
         }
-        const category = orderStore.createCategory({ name, description });
+        const category = orderStore.createCategory({ name, description, icon });
         return NextResponse.json({
           success: true,
           message: `Category "${category.name}" created successfully`,
@@ -38,14 +38,14 @@ export async function POST(request: NextRequest) {
       }
 
       case 'UPDATE_CATEGORY': {
-        const { categoryId, name, description } = body;
-        if (!categoryId || !name || !name.trim()) {
+        const { categoryId, name, description, icon } = body;
+        if (!categoryId || (!name?.trim() && icon === undefined && description === undefined)) {
           return NextResponse.json(
-            { success: false, error: 'Category ID and name are required' },
+            { success: false, error: 'Category ID and at least one update field are required' },
             { status: 400 }
           );
         }
-        const category = await orderStore.updateCategoryAsync(categoryId, { name, description });
+        const category = await orderStore.updateCategoryAsync(categoryId, { name, description, icon });
         if (!category) {
           return NextResponse.json(
             { success: false, error: 'Category not found' },

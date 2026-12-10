@@ -7,6 +7,7 @@ import { Package, Sparkles, Copy, Check } from 'lucide-react';
 import { DietarySymbol, GlutenFreeSymbol } from '@/components/ui/DietarySymbol';
 import { slugify } from '@/lib/utils/slugify';
 import { groupProductVariants } from '@/lib/utils/product-variants';
+import { CategoryIcon } from '@/lib/utils/category-icons';
 
 interface MenuCatalogSectionProps {
   items: MenuItem[];
@@ -240,6 +241,7 @@ export function MenuCatalogSection({
           const count = cat === 'All'
             ? items.length
             : items.filter((i) => i.category === cat).length;
+          const catDef = categoriesData.find((c) => c.name === cat);
 
           return (
             <button
@@ -251,6 +253,15 @@ export function MenuCatalogSection({
                   : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
               }`}
             >
+              {cat !== 'All' && (
+                <CategoryIcon
+                  icon={catDef?.icon}
+                  categoryId={catDef?.id}
+                  categoryName={cat}
+                  className="w-3.5 h-3.5 shrink-0"
+                  inheritColor={selectedCategory === cat}
+                />
+              )}
               <span>{cat}</span>
               <span
                 className={`text-[10px] px-1.5 py-0.2 rounded-full ${

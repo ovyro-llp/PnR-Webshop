@@ -36,6 +36,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     id: 'cat-celebration-cakes',
     name: 'Celebration Cakes',
     slug: 'celebration-cakes',
+    icon: 'cake',
     description: 'Fresh artisanal celebration cakes in 1/2 KG and 1 KG',
     subCategories: [
       { id: 'sub-chocolate-cakes', categoryId: 'cat-celebration-cakes', name: 'Chocolate Cakes', slug: 'chocolate-cakes' },
@@ -51,6 +52,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     id: 'cat-pastries-desserts',
     name: 'Pastries & Desserts',
     slug: 'pastries-and-desserts',
+    icon: 'cake-slice',
     description: 'Decadent individual pastries, mousses, and artisanal doughnuts',
     subCategories: [
       { id: 'sub-pastries-small', categoryId: 'cat-pastries-desserts', name: 'Pastries (Small)', slug: 'pastries-small' },
@@ -64,6 +66,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     id: 'cat-puffs-savories',
     name: 'Puffs, Rolls & Savories',
     slug: 'puffs-rolls-and-savories',
+    icon: 'croissant',
     description: 'Flaky bakery puffs, savory rolls, butter croissants, and calzones',
     subCategories: [
       { id: 'sub-puffs-patties', categoryId: 'cat-puffs-savories', name: 'Puffs & Patties', slug: 'puffs-and-patties' },
@@ -78,6 +81,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     id: 'cat-high-tea',
     name: 'Khari, Cookies & High Tea',
     slug: 'khari-cookies-and-high-tea',
+    icon: 'cookie',
     description: 'Crispy special khari, sweet rusk toast, and handcrafted cookies',
     subCategories: [
       { id: 'sub-khari-toast', categoryId: 'cat-high-tea', name: 'Khari & Toast', slug: 'khari-and-toast' },
@@ -89,6 +93,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     id: 'cat-tea-time-cakes',
     name: 'Tea-Time Cakes & Brownies',
     slug: 'tea-time-cakes-and-brownies',
+    icon: 'coffee',
     description: 'Traditional mawa cakes, fudgy brownies, and bakery muffins',
     subCategories: [
       { id: 'sub-tea-cakes-egg', categoryId: 'cat-tea-time-cakes', name: 'Tea Time Cakes (With Egg)', slug: 'tea-cakes-with-egg' },
@@ -100,6 +105,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     id: 'cat-breads-daily',
     name: 'Breads & Daily Bakes',
     slug: 'breads-and-daily-bakes',
+    icon: 'wheat',
     description: 'Fresh sandwich loaves, sourdough, pav, and dinner rolls',
     subCategories: [
       { id: 'sub-loaves', categoryId: 'cat-breads-daily', name: 'Loaves', slug: 'loaves' },
@@ -2112,13 +2118,14 @@ export const orderStore = {
     return categories;
   },
 
-  createCategory: (data: { name: string; description?: string }): Category => {
+  createCategory: (data: { name: string; description?: string; icon?: string }): Category => {
     const categories = [...(globalThis.__PNR_CATEGORIES__ || DEFAULT_CATEGORIES)];
     const slug = slugify(data.name);
     const newCategory: Category = {
       id: `cat-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       name: data.name.trim(),
       slug: slug || `cat-${Date.now()}`,
+      icon: data.icon || 'tag',
       description: data.description?.trim() || '',
       subCategories: [],
     };
@@ -2130,13 +2137,13 @@ export const orderStore = {
 
   updateCategoryAsync: async (
     idOrSlug: string,
-    data: { name: string; description?: string }
+    data: { name?: string; description?: string; icon?: string }
   ): Promise<Category | null> => {
     const categories = [...(await orderStore.getCategoriesAsync())];
     const idx = categories.findIndex((c) => c.id === idOrSlug || c.slug === idOrSlug);
     if (idx === -1) return null;
 
-    const cleanName = data.name.trim();
+    const cleanName = data.name !== undefined ? data.name.trim() : categories[idx].name;
     if (!cleanName) return null;
 
     // Prevent duplicate category names (excluding self)
@@ -2152,6 +2159,7 @@ export const orderStore = {
       ...categories[idx],
       name: cleanName,
       slug: slugify(cleanName) || categories[idx].slug,
+      icon: data.icon !== undefined ? data.icon : categories[idx].icon,
       description: data.description !== undefined ? data.description.trim() : categories[idx].description,
     };
     categories[idx] = updatedCategory;

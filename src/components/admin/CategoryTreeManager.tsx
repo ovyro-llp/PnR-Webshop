@@ -13,11 +13,17 @@ import {
   Package,
   Plus,
   Search,
-  Tag,
   Trash2,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import type { Category, MenuItem, SubCategory } from '@/types';
+import {
+  CATEGORY_ICON_OPTIONS,
+  CategoryIcon,
+  isCustomIconUrl,
+  resolveCategoryIconKey,
+} from '@/lib/utils/category-icons';
 
 interface CategoryTreeManagerProps {
   categories: Category[];
@@ -29,6 +35,7 @@ interface CategoryTreeManagerProps {
   ) => Promise<void>;
   onCreateCategory: (name: string) => Promise<Category | null>;
   onUpdateCategory: (categoryId: string, name: string) => Promise<void>;
+  onUpdateCategoryIcon: (categoryId: string, icon: string) => Promise<void>;
   onDeleteCategory: (categoryId: string) => Promise<void>;
   onCreateSubCategory: (categoryId: string, name: string) => Promise<SubCategory | null>;
   onUpdateSubCategory: (
@@ -62,6 +69,7 @@ export function CategoryTreeManager({
   onMoveProduct,
   onCreateCategory,
   onUpdateCategory,
+  onUpdateCategoryIcon,
   onDeleteCategory,
   onCreateSubCategory,
   onUpdateSubCategory,
@@ -87,6 +95,9 @@ export function CategoryTreeManager({
 
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatName, setEditingCatName] = useState('');
+  const [iconPickerCatId, setIconPickerCatId] = useState<string | null>(null);
+  const [customIconUrl, setCustomIconUrl] = useState('');
+  const [isUploadingIcon, setIsUploadingIcon] = useState(false);
   const [editingSubId, setEditingSubId] = useState<string | null>(null);
   const [editingSubName, setEditingSubName] = useState('');
 
@@ -469,15 +480,29 @@ export function CategoryTreeManager({
                           <ChevronRight className="w-4 h-4" />
                         )}
                       </span>
-                      <Tag
-                        className={`w-4 h-4 shrink-0 ${
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIconPickerCatId((prev) => (prev === cat.id ? null : cat.id));
+                        }}
+                        className={`p-1.5 rounded-lg border transition cursor-pointer shrink-0 ${
                           isCatDropHovered
-                            ? 'text-amber-600'
+                            ? 'bg-amber-100 border-amber-300 text-amber-700'
                             : isCatExpanded
-                              ? 'text-amber-400'
-                              : 'text-stone-500'
+                              ? 'bg-stone-800 border-stone-700 hover:border-amber-400 text-amber-400'
+                              : 'bg-white border-stone-200 hover:border-stone-400'
                         }`}
-                      />
+                        title="Change category icon"
+                      >
+                        <CategoryIcon
+                          icon={cat.icon}
+                          categoryId={cat.id}
+                          categoryName={cat.name}
+                          className="w-4 h-4"
+                          inheritColor={isCatExpanded && !isCatDropHovered}
+                        />
+                      </button>
 
                       {isEditingCat ? (
                         <div
@@ -588,6 +613,115 @@ export function CategoryTreeManager({
                       </div>
                     )}
                   </div>
+
+                  {/* Inline Category Icon Picker */}
+                  {iconPickerCatId === cat.id && (
+                    <div
+                      className="px-4 py-3 bg-amber-50/70 border-b border-amber-200 space-y-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-stone-800">
+                          Choose Icon for &ldquo;{cat.name}&rdquo;
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setIconPickerCatId(null)}
+                          className="text-stone-400 hover:text-stone-700 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                        {CATEGORY_ICON_OPTIONS.map((opt) => {
+                          const IconComp = opt.Icon;
+                          const isCurrent =
+                            !isCustomIconUrl(cat.icon) &&
+                            resolveCategoryIconKey(cat.icon, cat.id, cat.name) === opt.key;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateCategoryIcon(cat.id, opt.key);
+                                setIconPickerCatId(null);
+                              }}
+                              className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
+                                isCurrent
+                                  ? 'bg-stone-900 text-white border-stone-900'
+                                  : 'bg-white hover:bg-stone-100 text-stone-700 border-stone-200'
+                              }`}
+                            >
+                              <IconComp
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isCurrent ? 'text-amber-400' : opt.colorClass
+                                }`}
+                              />
+                              <span className="truncate">{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Upload Custom SVG / PNG / WebP Icon or Paste URL */}
+                      <div className="pt-2 border-t border-amber-200/70 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <label className="px-3 py-1.5 bg-white border border-stone-300 hover:border-stone-900 rounded-lg text-[11px] font-semibold text-stone-800 flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0">
+                          <UploadCloud className="w-3.5 h-3.5 text-amber-700" />
+                          <span>{isUploadingIcon ? 'Uploading...' : 'Upload SVG / PNG'}</span>
+                          <input
+                            type="file"
+                            accept="image/svg+xml,image/png,image/jpeg,image/webp,image/x-icon,.svg,.png,.webp,.ico"
+                            disabled={isUploadingIcon}
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setIsUploadingIcon(true);
+                              try {
+                                const fd = new FormData();
+                                fd.append('file', file);
+                                fd.append('category', 'bakery');
+                                const res = await fetch('/api/media', { method: 'POST', body: fd });
+                                const data = await res.json();
+                                if (data.success && data.media?.url) {
+                                  await onUpdateCategoryIcon(cat.id, data.media.url);
+                                  setIconPickerCatId(null);
+                                }
+                              } catch (err) {
+                                console.error('Icon upload failed:', err);
+                              } finally {
+                                setIsUploadingIcon(false);
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                        <div className="flex items-center gap-1.5 flex-1">
+                          <input
+                            type="text"
+                            placeholder="Or paste icon URL (/api/media/... or https://...)"
+                            value={customIconUrl}
+                            onChange={(e) => setCustomIconUrl(e.target.value)}
+                            className="flex-1 px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-mono text-stone-900 focus:outline-none focus:ring-1 focus:ring-stone-900"
+                          />
+                          <button
+                            type="button"
+                            disabled={!customIconUrl.trim()}
+                            onClick={async () => {
+                              const url = customIconUrl.trim();
+                              if (!url) return;
+                              await onUpdateCategoryIcon(cat.id, url);
+                              setCustomIconUrl('');
+                              setIconPickerCatId(null);
+                            }}
+                            className="px-2.5 py-1.5 bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white rounded-lg text-[11px] font-semibold transition cursor-pointer shrink-0"
+                          >
+                            Apply
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Expanded Category Children */}
                   {isCatExpanded && (

@@ -12,6 +12,7 @@ import { PageTracker } from '@/components/tracking/PageTracker';
 import { Footer } from '@/components/layout/Footer';
 import { Category, MenuItem } from '@/types';
 import { MENU_ITEMS } from '@/lib/data/mock-data';
+import { CategoryIcon } from '@/lib/utils/category-icons';
 import {
   Sparkles,
   Navigation,
@@ -531,6 +532,8 @@ export default function HomePage() {
                             return i.category === cat;
                           }).length;
 
+                    const catDef = categoriesData.find((c) => c.name === cat);
+
                     return (
                       <button
                         key={cat}
@@ -546,7 +549,17 @@ export default function HomePage() {
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span className={isSelected ? 'text-amber-400' : 'text-amber-700'}>
-                            {getCategoryIcon(cat)}
+                            {cat === 'All' ? (
+                              <Layers className="w-4 h-4" />
+                            ) : (
+                              <CategoryIcon
+                                icon={catDef?.icon}
+                                categoryId={catDef?.id}
+                                categoryName={cat}
+                                className="w-4 h-4"
+                                inheritColor
+                              />
+                            )}
                           </span>
                           <span className="truncate">{cat === 'All' ? 'All Counter Bakes' : cat}</span>
                         </div>
