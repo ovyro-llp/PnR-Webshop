@@ -113,6 +113,10 @@ export default function OutletInventoryPage() {
   const [newCategoryName, setNewCategoryName] = useState<string>('');
   const [newCategoryDesc, setNewCategoryDesc] = useState<string>('');
   const [newSubCategoryName, setNewSubCategoryName] = useState<string>('');
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editingCategoryName, setEditingCategoryName] = useState<string>('');
+  const [editingSubCategoryId, setEditingSubCategoryId] = useState<string | null>(null);
+  const [editingSubCategoryName, setEditingSubCategoryName] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [statusMessage, setStatusMessage] = useState<string>('');
 
@@ -308,6 +312,65 @@ export default function OutletInventoryPage() {
       }
     } catch (err: any) {
       console.error('Error creating category:', err);
+    }
+  };
+
+  const handleUpdateCategory = async (categoryId: string) => {
+    if (!editingCategoryName.trim()) return;
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPDATE_CATEGORY',
+          categoryId,
+          name: editingCategoryName.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCategories(data.categories);
+        setEditingCategoryId(null);
+        setEditingCategoryName('');
+        fetchMasterProducts();
+        setStatusMessage(data.message || 'Category updated');
+        setTimeout(() => setStatusMessage(''), 4000);
+      } else {
+        setStatusMessage(data.error || 'Failed to update category');
+        setTimeout(() => setStatusMessage(''), 4000);
+      }
+    } catch (err: any) {
+      console.error('Error updating category:', err);
+    }
+  };
+
+  const handleUpdateSubCategory = async (categoryId: string, subCategoryId: string) => {
+    if (!editingSubCategoryName.trim()) return;
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPDATE_SUB_CATEGORY',
+          categoryId,
+          subCategoryId,
+          name: editingSubCategoryName.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCategories(data.categories);
+        setEditingSubCategoryId(null);
+        setEditingSubCategoryName('');
+        fetchMasterProducts();
+        setStatusMessage(data.message || 'Sub-Category updated');
+        setTimeout(() => setStatusMessage(''), 4000);
+      } else {
+        setStatusMessage(data.error || 'Failed to update sub-category');
+        setTimeout(() => setStatusMessage(''), 4000);
+      }
+    } catch (err: any) {
+      console.error('Error updating sub-category:', err);
     }
   };
 
@@ -2648,52 +2711,115 @@ export default function OutletInventoryPage() {
                   <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
                     {categories.map((cat) => {
                       const isSelected = selectedCategoryForSub === cat.id;
+                      const isEditing = editingCategoryId === cat.id;
                       const productCount = masterProducts.filter((p) => p.category === cat.name).length;
                       const subCount = cat.subCategories ? cat.subCategories.length : 0;
 
                       return (
                         <div
                           key={cat.id}
-                          onClick={() => setSelectedCategoryForSub(cat.id)}
-                          className={`flex items-center justify-between p-2.5 rounded-xl border transition cursor-pointer ${
+                          onClick={() => {
+                            if (!isEditing) setSelectedCategoryForSub(cat.id);
+                          }}
+                          className={`flex items-center justify-between p-2.5 rounded-xl border transition cursor-pointer gap-2 ${
                             isSelected
                               ? 'bg-stone-900 text-white border-stone-900 shadow-xs'
                               : 'bg-stone-50 hover:bg-stone-100/80 text-stone-800 border-stone-200'
                           }`}
                         >
-                          <div className="min-w-0">
-                            <span className="text-xs font-semibold block truncate">{cat.name}</span>
-                            <span
-                              className={`text-[10px] flex items-center gap-2 ${
-                                isSelected ? 'text-stone-300' : 'text-stone-400'
-                              }`}
+                          {isEditing ? (
+                            <div
+                              className="flex items-center gap-1.5 flex-1 min-w-0"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              <span>{productCount} products</span>
-                              <span>&bull;</span>
-                              <span>{subCount} sub-categories</span>
-                            </span>
-                          </div>
+                              <input
+                                type="text"
+                                autoFocus
+                                value={editingCategoryName}
+                                onChange={(e) => setEditingCategoryName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleUpdateCategory(cat.id);
+                                  } else if (e.key === 'Escape') {
+                                    setEditingCategoryId(null);
+                                  }
+                                }}
+                                data-testid={`edit-category-input-${cat.id}`}
+                                className="flex-1 min-w-0 px-2.5 py-1 bg-white text-stone-900 border border-stone-300 rounded-lg text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-amber-500"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateCategory(cat.id)}
+                                data-testid={`save-category-btn-${cat.id}`}
+                                className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+                                title="Save category name"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingCategoryId(null)}
+                                className="p-1.5 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-700 transition cursor-pointer"
+                                title="Cancel"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="min-w-0">
+                                <span className="text-xs font-semibold block truncate">{cat.name}</span>
+                                <span
+                                  className={`text-[10px] flex items-center gap-2 ${
+                                    isSelected ? 'text-stone-300' : 'text-stone-400'
+                                  }`}
+                                >
+                                  <span>{productCount} products</span>
+                                  <span>&bull;</span>
+                                  <span>{subCount} sub-categories</span>
+                                </span>
+                              </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteCategory(cat.id);
-                              }}
-                              className={`p-1 rounded-lg transition ${
-                                isSelected
-                                  ? 'hover:bg-rose-900 text-stone-400 hover:text-rose-300'
-                                  : 'hover:bg-rose-50 text-stone-400 hover:text-rose-600'
-                              }`}
-                              title={`Delete Category "${cat.name}"`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                            <ChevronRight
-                              className={`w-4 h-4 ${isSelected ? 'text-white' : 'text-stone-400'}`}
-                            />
-                          </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEditingCategoryId(cat.id);
+                                    setEditingCategoryName(cat.name);
+                                  }}
+                                  data-testid={`edit-category-btn-${cat.id}`}
+                                  className={`p-1 rounded-lg transition cursor-pointer ${
+                                    isSelected
+                                      ? 'hover:bg-stone-700 text-stone-300 hover:text-white'
+                                      : 'hover:bg-stone-200 text-stone-400 hover:text-stone-800'
+                                  }`}
+                                  title={`Edit Category "${cat.name}"`}
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteCategory(cat.id);
+                                  }}
+                                  className={`p-1 rounded-lg transition cursor-pointer ${
+                                    isSelected
+                                      ? 'hover:bg-rose-900 text-stone-400 hover:text-rose-300'
+                                      : 'hover:bg-rose-50 text-stone-400 hover:text-rose-600'
+                                  }`}
+                                  title={`Delete Category "${cat.name}"`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                                <ChevronRight
+                                  className={`w-4 h-4 ${isSelected ? 'text-white' : 'text-stone-400'}`}
+                                />
+                              </div>
+                            </>
+                          )}
                         </div>
                       );
                     })}
@@ -2747,6 +2873,7 @@ export default function OutletInventoryPage() {
                   ) : (
                     <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
                       {activeSubCategoryParent.subCategories.map((sub) => {
+                        const isEditingSub = editingSubCategoryId === sub.id;
                         const productCount = masterProducts.filter(
                           (p) => p.subCategory === sub.name || p.subCategoryId === sub.id
                         ).length;
@@ -2754,21 +2881,75 @@ export default function OutletInventoryPage() {
                         return (
                           <div
                             key={sub.id}
-                            className="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 transition"
+                            className="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 transition gap-2"
                           >
-                            <div>
-                              <span className="text-xs font-semibold text-stone-800 block">{sub.name}</span>
-                              <span className="text-[10px] text-stone-400">{productCount} products assigned</span>
-                            </div>
+                            {isEditingSub ? (
+                              <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={editingSubCategoryName}
+                                  onChange={(e) => setEditingSubCategoryName(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleUpdateSubCategory(activeSubCategoryParent.id, sub.id);
+                                    } else if (e.key === 'Escape') {
+                                      setEditingSubCategoryId(null);
+                                    }
+                                  }}
+                                  data-testid={`edit-subcategory-input-${sub.id}`}
+                                  className="flex-1 min-w-0 px-2.5 py-1 bg-white text-stone-900 border border-stone-300 rounded-lg text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateSubCategory(activeSubCategoryParent.id, sub.id)}
+                                  data-testid={`save-subcategory-btn-${sub.id}`}
+                                  className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+                                  title="Save sub-category name"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingSubCategoryId(null)}
+                                  className="p-1.5 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-700 transition cursor-pointer"
+                                  title="Cancel"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="min-w-0">
+                                  <span className="text-xs font-semibold text-stone-800 block truncate">{sub.name}</span>
+                                  <span className="text-[10px] text-stone-400">{productCount} products assigned</span>
+                                </div>
 
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSubCategory(activeSubCategoryParent.id, sub.id)}
-                              className="p-1 rounded-lg hover:bg-rose-50 text-stone-400 hover:text-rose-600 transition cursor-pointer"
-                              title={`Delete Sub-Category "${sub.name}"`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingSubCategoryId(sub.id);
+                                      setEditingSubCategoryName(sub.name);
+                                    }}
+                                    data-testid={`edit-subcategory-btn-${sub.id}`}
+                                    className="p-1 rounded-lg hover:bg-stone-200 text-stone-400 hover:text-stone-800 transition cursor-pointer"
+                                    title={`Edit Sub-Category "${sub.name}"`}
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSubCategory(activeSubCategoryParent.id, sub.id)}
+                                    className="p-1 rounded-lg hover:bg-rose-50 text-stone-400 hover:text-rose-600 transition cursor-pointer"
+                                    title={`Delete Sub-Category "${sub.name}"`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </>
+                            )}
                           </div>
                         );
                       })}

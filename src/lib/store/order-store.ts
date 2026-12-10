@@ -2041,9 +2041,45 @@ export const orderStore = {
     return globalThis.__PNR_CATEGORIES__ || DEFAULT_CATEGORIES;
   },
 
+  getCategoriesAsync: async (): Promise<Category[]> => {
+    try {
+      const saved = await orderRepository.getSystemSetting<Category[]>('catalog_categories');
+      if (Array.isArray(saved) && saved.length > 0) {
+        globalThis.__PNR_CATEGORIES__ = saved;
+      }
+    } catch {}
+
+    const categories = [...(globalThis.__PNR_CATEGORIES__ || DEFAULT_CATEGORIES)];
+
+    // Ensure any category present on live master products (e.g. "Christmas Special") is also listed
+    try {
+      const products = await orderStore.getMasterProductsAsync({ status: 'all' });
+      const existingNames = new Set(categories.map((c) => c.name.toLowerCase()));
+      let changed = false;
+      for (const p of products) {
+        if (p.category && !existingNames.has(p.category.toLowerCase())) {
+          existingNames.add(p.category.toLowerCase());
+          categories.push({
+            id: `cat-${slugify(p.category)}`,
+            name: p.category,
+            slug: slugify(p.category),
+            description: '',
+            subCategories: [],
+          });
+          changed = true;
+        }
+      }
+      if (changed) {
+        globalThis.__PNR_CATEGORIES__ = categories;
+      }
+    } catch {}
+
+    return categories;
+  },
+
   createCategory: (data: { name: string; description?: string }): Category => {
-    const categories = globalThis.__PNR_CATEGORIES__ || [...DEFAULT_CATEGORIES];
-    const slug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const categories = [...(globalThis.__PNR_CATEGORIES__ || DEFAULT_CATEGORIES)];
+    const slug = slugify(data.name);
     const newCategory: Category = {
       id: `cat-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       name: data.name.trim(),
@@ -2053,7 +2089,58 @@ export const orderStore = {
     };
     categories.push(newCategory);
     globalThis.__PNR_CATEGORIES__ = categories;
+    orderRepository.saveSystemSetting('catalog_categories', categories).catch(() => {});
     return newCategory;
+  },
+
+  updateCategoryAsync: async (
+    idOrSlug: string,
+    data: { name: string; description?: string }
+  ): Promise<Category | null> => {
+    const categories = [...(await orderStore.getCategoriesAsync())];
+    const idx = categories.findIndex((c) => c.id === idOrSlug || c.slug === idOrSlug);
+    if (idx === -1) return null;
+
+    const cleanName = data.name.trim();
+    if (!cleanName) return null;
+
+    // Prevent duplicate category names (excluding self)
+    const duplicate = categories.find(
+      (c, i) => i !== idx && c.name.toLowerCase() === cleanName.toLowerCase()
+    );
+    if (duplicate) {
+      throw new Error(`Category "${cleanName}" already exists`);
+    }
+
+    const oldName = categories[idx].name;
+    const updatedCategory: Category = {
+      ...categories[idx],
+      name: cleanName,
+      slug: slugify(cleanName) || categories[idx].slug,
+      description: data.description !== undefined ? data.description.trim() : categories[idx].description,
+    };
+    categories[idx] = updatedCategory;
+    globalThis.__PNR_CATEGORIES__ = categories;
+    await orderRepository.saveSystemSetting('catalog_categories', categories).catch(() => {});
+
+    // Cascade category rename to all matching master products
+    if (oldName !== cleanName) {
+      const products = await orderStore.getMasterProductsAsync({ status: 'all' });
+      let productsChanged = false;
+      const updatedProducts = products.map((p) => {
+        if (p.category === oldName) {
+          productsChanged = true;
+          return { ...p, category: cleanName };
+        }
+        return p;
+      });
+      if (productsChanged) {
+        globalThis.__PNR_MASTER_PRODUCTS__ = updatedProducts;
+        await orderRepository.saveMasterProducts(updatedProducts).catch(() => {});
+      }
+    }
+
+    return updatedCategory;
   },
 
   deleteCategory: (idOrSlug: string): boolean => {
@@ -2061,16 +2148,18 @@ export const orderStore = {
     const target = categories.find((c) => c.id === idOrSlug || c.slug === idOrSlug);
     if (!target) return false;
 
-    globalThis.__PNR_CATEGORIES__ = categories.filter((c) => c.id !== target.id);
+    const next = categories.filter((c) => c.id !== target.id);
+    globalThis.__PNR_CATEGORIES__ = next;
+    orderRepository.saveSystemSetting('catalog_categories', next).catch(() => {});
     return true;
   },
 
   createSubCategory: (categoryId: string, data: { name: string; description?: string }): SubCategory | null => {
-    const categories = globalThis.__PNR_CATEGORIES__ || [];
+    const categories = [...(globalThis.__PNR_CATEGORIES__ || DEFAULT_CATEGORIES)];
     const cat = categories.find((c) => c.id === categoryId || c.slug === categoryId);
     if (!cat) return null;
 
-    const slug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const slug = slugify(data.name);
     const newSub: SubCategory = {
       id: `sub-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       categoryId: cat.id,
@@ -2080,7 +2169,68 @@ export const orderStore = {
     };
     if (!cat.subCategories) cat.subCategories = [];
     cat.subCategories.push(newSub);
+    globalThis.__PNR_CATEGORIES__ = categories;
+    orderRepository.saveSystemSetting('catalog_categories', categories).catch(() => {});
     return newSub;
+  },
+
+  updateSubCategoryAsync: async (
+    categoryId: string,
+    subCategoryId: string,
+    data: { name: string; description?: string }
+  ): Promise<SubCategory | null> => {
+    const categories = [...(await orderStore.getCategoriesAsync())];
+    const catIdx = categories.findIndex((c) => c.id === categoryId || c.slug === categoryId);
+    if (catIdx === -1) return null;
+
+    const cat = categories[catIdx];
+    const subs = [...(cat.subCategories || [])];
+    const subIdx = subs.findIndex((s) => s.id === subCategoryId || s.slug === subCategoryId);
+    if (subIdx === -1) return null;
+
+    const cleanName = data.name.trim();
+    if (!cleanName) return null;
+
+    const duplicate = subs.find(
+      (s, i) => i !== subIdx && s.name.toLowerCase() === cleanName.toLowerCase()
+    );
+    if (duplicate) {
+      throw new Error(`Sub-Category "${cleanName}" already exists in ${cat.name}`);
+    }
+
+    const oldSubName = subs[subIdx].name;
+    const updatedSub: SubCategory = {
+      ...subs[subIdx],
+      name: cleanName,
+      slug: slugify(cleanName) || subs[subIdx].slug,
+      description: data.description !== undefined ? data.description.trim() : subs[subIdx].description,
+    };
+    subs[subIdx] = updatedSub;
+    categories[catIdx] = { ...cat, subCategories: subs };
+    globalThis.__PNR_CATEGORIES__ = categories;
+    await orderRepository.saveSystemSetting('catalog_categories', categories).catch(() => {});
+
+    // Cascade sub-category rename to all matching master products
+    if (oldSubName !== cleanName) {
+      const products = await orderStore.getMasterProductsAsync({ status: 'all' });
+      let productsChanged = false;
+      const updatedProducts = products.map((p) => {
+        if (
+          p.subCategoryId === updatedSub.id ||
+          (p.category === cat.name && p.subCategory === oldSubName)
+        ) {
+          productsChanged = true;
+          return { ...p, subCategory: cleanName, subCategoryId: updatedSub.id };
+        }
+        return p;
+      });
+      if (productsChanged) {
+        globalThis.__PNR_MASTER_PRODUCTS__ = updatedProducts;
+        await orderRepository.saveMasterProducts(updatedProducts).catch(() => {});
+      }
+    }
+
+    return updatedSub;
   },
 
   deleteSubCategory: (categoryId: string, subCategoryId: string): boolean => {
@@ -2090,6 +2240,8 @@ export const orderStore = {
 
     const initialLen = cat.subCategories.length;
     cat.subCategories = cat.subCategories.filter((s) => s.id !== subCategoryId && s.slug !== subCategoryId);
+    globalThis.__PNR_CATEGORIES__ = categories;
+    orderRepository.saveSystemSetting('catalog_categories', categories).catch(() => {});
     return cat.subCategories.length < initialLen;
   },
 };

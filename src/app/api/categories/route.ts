@@ -3,7 +3,7 @@ import { orderStore } from '@/lib/store/order-store';
 
 export async function GET() {
   try {
-    const categories = orderStore.getCategories();
+    const categories = await orderStore.getCategoriesAsync();
     return NextResponse.json({ success: true, categories });
   } catch (err: any) {
     console.error('Error in GET /api/categories:', err.message);
@@ -15,6 +15,9 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { action } = body;
+
+    // Ensure categories are hydrated from PostgreSQL before any mutation
+    await orderStore.getCategoriesAsync();
 
     switch (action) {
       case 'CREATE_CATEGORY': {
@@ -29,6 +32,29 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           success: true,
           message: `Category "${category.name}" created successfully`,
+          category,
+          categories: orderStore.getCategories(),
+        });
+      }
+
+      case 'UPDATE_CATEGORY': {
+        const { categoryId, name, description } = body;
+        if (!categoryId || !name || !name.trim()) {
+          return NextResponse.json(
+            { success: false, error: 'Category ID and name are required' },
+            { status: 400 }
+          );
+        }
+        const category = await orderStore.updateCategoryAsync(categoryId, { name, description });
+        if (!category) {
+          return NextResponse.json(
+            { success: false, error: 'Category not found' },
+            { status: 404 }
+          );
+        }
+        return NextResponse.json({
+          success: true,
+          message: `Category updated to "${category.name}"`,
           category,
           categories: orderStore.getCategories(),
         });
@@ -73,6 +99,32 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      case 'UPDATE_SUB_CATEGORY': {
+        const { categoryId, subCategoryId, name, description } = body;
+        if (!categoryId || !subCategoryId || !name || !name.trim()) {
+          return NextResponse.json(
+            { success: false, error: 'Category ID, Sub-Category ID, and name are required' },
+            { status: 400 }
+          );
+        }
+        const subCategory = await orderStore.updateSubCategoryAsync(categoryId, subCategoryId, {
+          name,
+          description,
+        });
+        if (!subCategory) {
+          return NextResponse.json(
+            { success: false, error: 'Category or Sub-Category not found' },
+            { status: 404 }
+          );
+        }
+        return NextResponse.json({
+          success: true,
+          message: `Sub-Category updated to "${subCategory.name}"`,
+          subCategory,
+          categories: orderStore.getCategories(),
+        });
+      }
+
       case 'DELETE_SUB_CATEGORY': {
         const { categoryId, subCategoryId } = body;
         if (!categoryId || !subCategoryId) {
@@ -94,6 +146,6 @@ export async function POST(request: NextRequest) {
     }
   } catch (err: any) {
     console.error('Error in POST /api/categories:', err.message);
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: err.message }, { status: 400 });
   }
 }
