@@ -39,6 +39,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { action, productData, id, updates, outletSlug, itemId, isAvailable, itemIds } = body;
 
+    // Ensure master products are hydrated before any mutation
+    await orderStore.getMasterProductsAsync();
+
     // Action 1: Create Product in Master Catalog
     if (action === 'CREATE_PRODUCT') {
       if (!productData || !productData.name || !productData.category || productData.price === undefined) {
