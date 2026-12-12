@@ -105,7 +105,7 @@ export function ProductView({ product: initialProduct, relatedProducts }: Produc
     if (isSoldOut) return;
     addItem(product, quantity, nearestOutlet.slug);
     setAddedAnimation(true);
-    setTimeout(() => setAddedAnimation(false), 1500);
+    setTimeout(() => setAddedAnimation(false), 3000);
   };
 
   const handleBuyNow = () => {
@@ -491,6 +491,22 @@ export function ProductView({ product: initialProduct, relatedProducts }: Produc
                   className="py-3.5 px-6 rounded-2xl font-bold text-sm bg-amber-600 hover:bg-amber-700 text-white transition flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-[0.99]"
                 >
                   <span>Order Now</span>
+                </button>
+              </div>
+            )}
+
+            {addedAnimation && !isSoldOut && (
+              <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
+                <span className="flex items-center gap-1.5">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Added <strong>{product.name}</strong> to your basket.</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsCartOpen(true)}
+                  className="shrink-0 font-bold text-emerald-700 hover:text-emerald-900 underline underline-offset-2 cursor-pointer"
+                >
+                  View Basket →
                 </button>
               </div>
             )}

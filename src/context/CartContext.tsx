@@ -65,6 +65,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (savedOutlet) {
         setCartOutletSlug(savedOutlet);
       }
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('checkout') === '1') {
+        setIsCartOpen(true);
+        params.delete('checkout');
+        const nextQuery = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
     } catch (e) {
       console.warn('Failed to parse cart storage', e);
     }
