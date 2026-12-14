@@ -529,6 +529,15 @@ export async function dispatchToMangwale(
   const dropLat = order.customer.coordinates.lat;
   const dropLng = order.customer.coordinates.lng;
 
+  const itemsSummary =
+    order.items && order.items.length > 0
+      ? order.items.map((it) => `${it.quantity}x ${it.name}`).join(', ')
+      : 'Fresh bakery order';
+  const pickupInstructions = `Order ${order.orderNumber} | Items: ${itemsSummary} | Pick up from billing counter`;
+  const dropInstructions = order.customer.specialInstructions
+    ? `Items: ${itemsSummary} | Note: ${order.customer.specialInstructions}`
+    : `Items: ${itemsSummary} | Deliver bakery package carefully`;
+
   const payload = {
     external_order_id: order.orderNumber,
     provider: 'mangwale',
@@ -539,7 +548,7 @@ export async function dispatchToMangwale(
       address: outlet.address,
       contact_name: outlet.name.replace("Puffs 'n' Rolls - ", ''),
       phone: outlet.phone.replace(/[^0-9]/g, '').slice(-10) || '9423639911',
-      instructions: 'Pick up fresh bakery package from billing counter',
+      instructions: pickupInstructions,
     },
     drops: [
       {
@@ -548,7 +557,7 @@ export async function dispatchToMangwale(
         address: `${order.customer.address}, ${order.customer.area}, Nashik ${order.customer.pincode}`,
         contact_name: order.customer.name,
         phone: order.customer.phone.replace(/[^0-9]/g, '').slice(-10) || '9822344556',
-        instructions: order.customer.specialInstructions || 'Deliver bakery package carefully',
+        instructions: dropInstructions,
         items: order.items.map((it) => ({
           name: it.name,
           quantity: it.quantity,
