@@ -29,7 +29,7 @@ interface ProductViewProps {
 }
 
 export function ProductView({ product: initialProduct, relatedProducts }: ProductViewProps) {
-  const { addItem, setIsCartOpen, items: cartItems, updateQuantity } = useCart();
+  const { addItem, setIsCartOpen, setInstantCheckoutRequested, items: cartItems, updateQuantity } = useCart();
   const { nearestOutlet, openLocationModal } = useLocation();
 
   const variants = initialProduct.variants && initialProduct.variants.length > 0 ? initialProduct.variants : null;
@@ -104,6 +104,7 @@ export function ProductView({ product: initialProduct, relatedProducts }: Produc
   const handleAddToBag = () => {
     if (isSoldOut) return;
     addItem(product, quantity, nearestOutlet.slug);
+    setIsCartOpen(true);
     setAddedAnimation(true);
     setTimeout(() => setAddedAnimation(false), 3000);
   };
@@ -112,6 +113,7 @@ export function ProductView({ product: initialProduct, relatedProducts }: Produc
     if (isSoldOut) return;
     addItem(product, quantity, nearestOutlet.slug);
     setIsCartOpen(true);
+    setInstantCheckoutRequested(true);
   };
 
   const discountPercent =

@@ -25,6 +25,8 @@ interface CartContextType {
   applyCoupon: (code: string, discountPercentage: number) => void;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
+  instantCheckoutRequested: boolean;
+  setInstantCheckoutRequested: (requested: boolean) => void;
   submitOrder: (
     outletSlug: string,
     campaignSlug: string | undefined,
@@ -50,6 +52,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [discountPercent, setDiscountPercent] = useState<number>(0);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [instantCheckoutRequested, setInstantCheckoutRequested] = useState(false);
   const [customDeliveryFee, setCustomDeliveryFee] = useState<number | null>(null);
   const [deliveryQuote, setDeliveryQuote] = useState<any | null>(null);
   const tracking = useTracking();
@@ -334,6 +337,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         applyCoupon,
         isCartOpen,
         setIsCartOpen,
+        instantCheckoutRequested,
+        setInstantCheckoutRequested,
         submitOrder,
         verifyRazorpayPayment,
       }}

@@ -76,6 +76,8 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
     removeItem,
     isCartOpen,
     setIsCartOpen,
+    instantCheckoutRequested,
+    setInstantCheckoutRequested,
     verifyRazorpayPayment,
   } = useCart();
 
@@ -293,6 +295,15 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
 
     await executePaymentFlow(resolvedAddress, resolvedPincode, resolvedArea, effectiveCoords);
   };
+
+  // Direct 1-tap Magic Checkout when triggered via "Order Now"
+  useEffect(() => {
+    if (instantCheckoutRequested && isCartOpen && items.length > 0 && !isSubmitting) {
+      setInstantCheckoutRequested(false);
+      void handleInitiateCheckout();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instantCheckoutRequested, isCartOpen, items.length]);
 
   /**
    * Step 2: "Confirm Location and Pay" button handler

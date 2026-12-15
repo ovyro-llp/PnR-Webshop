@@ -10,7 +10,7 @@ export function MobileCartBar() {
   if (itemCount === 0) return null;
 
   return (
-    <div className="sm:hidden fixed bottom-4 inset-x-3 z-30 animate-slide-up">
+    <div className="fixed bottom-4 inset-x-3 sm:left-auto sm:right-6 sm:bottom-6 sm:w-[340px] z-30 animate-slide-up">
       <button
         onClick={() => setIsCartOpen(true)}
         className="w-full bg-[#1C1917] hover:bg-stone-800 text-white rounded-2xl p-3.5 shadow-2xl flex items-center justify-between border border-stone-700/50 active:scale-[0.99] transition"
