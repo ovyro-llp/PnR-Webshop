@@ -57,28 +57,72 @@ export async function forwardGeocodeAddress(params: {
   zipcode?: string;
 }): Promise<ForwardGeocodeResult> {
   const cleanZip = (params.zipcode || '').replace(/\D/g, '').slice(0, 6);
-  const fullQuery = [params.line1, params.line2, params.city || 'Nashik', params.state || 'Maharashtra', cleanZip, 'India']
-    .filter((s) => Boolean(s && s.trim()))
-    .join(', ');
+  const rawLine1 = String(params.line1 || '').trim();
+  const rawLine2 = String(params.line2 || '').trim();
+  const rawCity = String(params.city || 'Nashik').trim();
+  const rawState = String(params.state || 'Maharashtra').trim();
+
+  const parts = [rawLine1];
+  if (rawLine2 && !rawLine1.toLowerCase().includes(rawLine2.toLowerCase())) {
+    parts.push(rawLine2);
+  }
+  if (rawCity && !rawLine1.toLowerCase().includes(rawCity.toLowerCase())) {
+    parts.push(rawCity);
+  }
+  if (rawState && !rawLine1.toLowerCase().includes(rawState.toLowerCase())) {
+    parts.push(rawState);
+  }
+  if (cleanZip && !rawLine1.includes(cleanZip)) {
+    parts.push(cleanZip);
+  }
+  parts.push('India');
+
+  const fullQuery = parts.filter((s) => Boolean(s && s.trim())).join(', ');
+
+  // Strip leading flat/apartment number (e.g. "E-402, " or "Flat 201, ") as a secondary query
+  // if the full address only yields an APPROXIMATE result.
+  const strippedLine1 = rawLine1.replace(/^[a-zA-Z0-9\-\/\s]{1,18},\s*/, '').trim();
+  const buildingQuery =
+    strippedLine1 && strippedLine1 !== rawLine1
+      ? [strippedLine1, rawLine2 && !strippedLine1.toLowerCase().includes(rawLine2.toLowerCase()) ? rawLine2 : '', rawCity, rawState, cleanZip, 'India']
+          .filter((s) => Boolean(s && s.trim()))
+          .join(', ')
+      : '';
 
   const googleApiKey = process.env.GOOGLE_MAPS_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 
   // 1. Try Google Maps Geocoding API
   if (googleApiKey && googleApiKey.trim() !== '' && fullQuery.length > 5) {
     try {
-      const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(fullQuery)}&components=country:IN&key=${googleApiKey}`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
-      if (res.ok) {
+      const fetchGoogle = async (query: string) => {
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&components=country:IN&key=${googleApiKey}`;
+        const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+        if (!res.ok) return null;
         const data = await res.json();
-        const loc = data?.results?.[0]?.geometry?.location;
+        const first = data?.results?.[0];
+        const loc = first?.geometry?.location;
+        const locType = first?.geometry?.location_type;
         if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number' && isWithinNashikBounds(loc.lat, loc.lng)) {
-          return {
-            lat: loc.lat,
-            lng: loc.lng,
-            area: params.line2 || NASHIK_PINCODE_CENTROIDS[cleanZip]?.area || 'Nashik City',
-            source: 'GOOGLE_MAPS',
-          };
+          return { lat: loc.lat, lng: loc.lng, locType };
         }
+        return null;
+      };
+
+      let best = await fetchGoogle(fullQuery);
+      if ((!best || best.locType === 'APPROXIMATE') && buildingQuery) {
+        const buildingMatch = await fetchGoogle(buildingQuery);
+        if (buildingMatch && (!best || buildingMatch.locType !== 'APPROXIMATE')) {
+          best = buildingMatch;
+        }
+      }
+
+      if (best) {
+        return {
+          lat: best.lat,
+          lng: best.lng,
+          area: params.line2 || NASHIK_PINCODE_CENTROIDS[cleanZip]?.area || 'Nashik City',
+          source: 'GOOGLE_MAPS',
+        };
       }
     } catch (err) {
       console.warn('[ForwardGeocode] Google Maps lookup failed:', err);

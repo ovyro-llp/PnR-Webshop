@@ -196,9 +196,12 @@ async function hydrateOrderFromRazorpayMagic(
   }
 
   if (rzpShippingAddress) {
-    const compositeAddr = [rzpShippingAddress.line1, rzpShippingAddress.line2]
-      .filter((p) => Boolean(p && String(p).trim()))
-      .join(', ');
+    const line1 = String(rzpShippingAddress.line1 || '').trim();
+    const line2 = String(rzpShippingAddress.line2 || '').trim();
+    const compositeAddr =
+      line2 && !line1.toLowerCase().includes(line2.toLowerCase())
+        ? [line1, line2].filter(Boolean).join(', ')
+        : line1 || line2;
     if (compositeAddr) {
       order.customer.address = compositeAddr;
     }
@@ -214,19 +217,22 @@ async function hydrateOrderFromRazorpayMagic(
     }
   }
 
-  if (clientOverrideCustomer?.coordinates) {
+  if (clientOverrideCustomer?.coordinates && !rzpShippingAddress) {
     order.customer.coordinates = clientOverrideCustomer.coordinates;
   }
   if (clientOverrideCustomer?.address && !rzpShippingAddress) {
     order.customer.address = clientOverrideCustomer.address;
   }
 
-  // Fulfill Mangwale's mandatory lat/lng coordinates via server-side forward geocoding
-  if (
+  // Always forward-geocode Razorpay's confirmed shipping address so Mangwale gets exact
+  // drop coordinates for the address entered in Magic Checkout (not stale browser coords).
+  const needsGeocoding =
+    Boolean(rzpShippingAddress) ||
     !order.customer.coordinates ||
     typeof order.customer.coordinates.lat !== 'number' ||
-    typeof order.customer.coordinates.lng !== 'number'
-  ) {
+    typeof order.customer.coordinates.lng !== 'number';
+
+  if (needsGeocoding) {
     const geocoded = await forwardGeocodeAddress({
       line1: rzpShippingAddress?.line1 || order.customer.address,
       line2: rzpShippingAddress?.line2 || order.customer.area,
