@@ -257,6 +257,17 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
     }
   }, [customer.phone, authPhone, customer.name, authName, customer.address, tracking]);
 
+  const handleInitiateCheckoutRef = useRef<((e?: React.FormEvent) => Promise<void>) | null>(null);
+
+  // Direct 1-tap Magic Checkout when triggered via "Order Now"
+  useEffect(() => {
+    if (instantCheckoutRequested && isCartOpen && items.length > 0 && !isSubmitting) {
+      setInstantCheckoutRequested(false);
+      void handleInitiateCheckoutRef.current?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instantCheckoutRequested, isCartOpen, items.length]);
+
   if (!isCartOpen) return null;
 
   const loadRazorpayScript = () => {
@@ -295,15 +306,7 @@ export function CartDrawer({ outletSlug, campaignSlug }: CartDrawerProps) {
 
     await executePaymentFlow(resolvedAddress, resolvedPincode, resolvedArea, effectiveCoords);
   };
-
-  // Direct 1-tap Magic Checkout when triggered via "Order Now"
-  useEffect(() => {
-    if (instantCheckoutRequested && isCartOpen && items.length > 0 && !isSubmitting) {
-      setInstantCheckoutRequested(false);
-      void handleInitiateCheckout();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [instantCheckoutRequested, isCartOpen, items.length]);
+  handleInitiateCheckoutRef.current = handleInitiateCheckout;
 
   /**
    * Step 2: "Confirm Location and Pay" button handler
