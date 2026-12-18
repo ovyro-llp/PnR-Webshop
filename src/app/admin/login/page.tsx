@@ -2,12 +2,14 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Lock, Mail, ArrowRight, ShieldCheck, KeyRound } from 'lucide-react';
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isExpired = searchParams?.get('expired') === '1';
   const { loginAdmin } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,6 +37,11 @@ export default function AdminLoginPage() {
     <div data-clarity-mask="true" className="min-h-screen flex flex-col justify-center items-center bg-[#FAF8F5] text-stone-900 p-4 font-sans">
       <div className="max-w-md w-full bg-white border border-stone-200/90 rounded-3xl p-8 sm:p-10 shadow-[0_4px_20px_rgba(0,0,0,0.03)] space-y-6">
         {/* Header */}
+        {isExpired && (
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
+            Your previous admin session expired after a security update. Please sign in once to restore Orders, Staff, Analytics, and Media.
+          </div>
+        )}
         <div className="text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-[#1C1917] text-white flex items-center justify-center mx-auto shadow-xs font-serif font-bold text-sm">
             P&amp;R

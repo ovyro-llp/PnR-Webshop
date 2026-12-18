@@ -118,6 +118,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return;
     }
 
+    // Verify server-side HTTP-only session cookie exists; if stale localStorage-only session,
+    // force a clean re-login so Orders, Staff, Analytics, and Media never render empty due to 401.
+    let cancelled = false;
+    fetch('/api/auth/admin-session', { cache: 'no-store' })
+      .then((res) => {
+        if (!cancelled && res.status === 401) {
+          logout();
+          router.push('/admin/login?expired=1');
+        }
+      })
+      .catch(() => {});
+
     // Enterprise RBAC: Route guarding based on explicit permissions
     if (pathname.startsWith('/admin/outlets') && !hasPermission(userRole, 'outlets:view')) {
       router.push('/admin');
@@ -149,7 +161,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
 
     setIsChecking(false);
-  }, [user, isHydrated, pathname, router, userRole]);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, isHydrated, pathname, router, userRole, logout]);
 
   // Close sidebar automatically when route changes
   useEffect(() => {
