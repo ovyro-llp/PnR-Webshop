@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { b2bRepository } from '@/lib/b2b/b2b-repository';
+import { requireAdminSession } from '@/lib/auth/server-session';
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { searchParams } = new URL(req.url);
     const clientId = searchParams.get('clientId');
@@ -19,6 +22,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json();
     const { clientId, departmentId, name, username, password } = body;
@@ -46,6 +51,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { searchParams } = new URL(req.url);
     const userId = searchParams.get('userId');
@@ -63,6 +70,8 @@ export async function DELETE(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json();
     const { userId, newPassword } = body;

@@ -498,125 +498,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(data.user);
         localStorage.setItem('pnr_auth_user', JSON.stringify(data.user));
         return { success: true };
-      } else if (data.error && res.status === 401) {
+      } else if (data.error) {
         return { success: false, error: data.error };
       }
     } catch (e) {
-      console.warn('API employee login verification failed, using fallback checks', e);
-    }
-
-    // 2. Default Super Admin & Outlet Manager credentials fallback
-    if (
-      (cleanEmail === 'admin@puffsnrolls.com' && password === 'pnr@admin2026') ||
-      (cleanEmail === 'admin' && password === 'admin')
-    ) {
-      const admin: AdminUser = {
-        id: 'admin-super',
-        name: 'Headquarters Operations',
-        email: 'admin@puffsnrolls.com',
-        role: 'ADMIN',
-        employeeRole: 'SUPER_ADMIN',
-        outletAccess: ['all'],
-        title: 'Master Brand Administrator',
-      };
-      setUser(admin);
-      localStorage.setItem('pnr_auth_user', JSON.stringify(admin));
-      return { success: true };
-    }
-
-    if (
-      cleanEmail === 'marketing@puffsnrolls.com' &&
-      (password === 'pnr@marketing2026' || password === 'admin' || password === 'pnr123')
-    ) {
-      const admin: AdminUser = {
-        id: 'admin-mkt',
-        name: 'Vikram Joshi (Marketing)',
-        email: cleanEmail,
-        role: 'ADMIN',
-        employeeRole: 'MARKETING_MANAGER',
-        outletAccess: ['all'],
-        title: 'Lead Performance Marketer',
-      };
-      setUser(admin);
-      localStorage.setItem('pnr_auth_user', JSON.stringify(admin));
-      return { success: true };
-    }
-
-    if (
-      (cleanEmail === 'cyclecircle@puffsnrolls.com' || cleanEmail === 'collegeroad@puffsnrolls.com') &&
-      (password === 'cycle2026' || password === 'college2026' || password === 'admin' || password === 'pnr123')
-    ) {
-      const admin: AdminUser = {
-        id: 'admin-cr',
-        name: 'Cycle Circle Outlet Manager',
-        email: cleanEmail,
-        role: 'ADMIN',
-        employeeRole: 'OUTLET_MANAGER',
-        outletAccess: ['cycle-circle'],
-        title: 'Franchise Partner (Cycle Circle)',
-      };
-      setUser(admin);
-      localStorage.setItem('pnr_auth_user', JSON.stringify(admin));
-      return { success: true };
-    }
-
-    if (
-      (cleanEmail === 'ndpatel@puffsnrolls.com' || cleanEmail === 'ndpatelroad@puffsnrolls.com') &&
-      (password === 'ndpatel2026' || password === 'admin' || password === 'pnr123')
-    ) {
-      const admin: AdminUser = {
-        id: 'admin-nd',
-        name: 'ND Patel Road Outlet Manager',
-        email: cleanEmail,
-        role: 'ADMIN',
-        employeeRole: 'OUTLET_MANAGER',
-        outletAccess: ['nd-patel-road'],
-        title: 'Franchise Partner (ND Patel Road)',
-      };
-      setUser(admin);
-      localStorage.setItem('pnr_auth_user', JSON.stringify(admin));
-      return { success: true };
-    }
-
-    if (
-      (cleanEmail === 'gangapur@puffsnrolls.com' || cleanEmail === 'gangapurroad@puffsnrolls.com') &&
-      (password === 'gangapur2026' || password === 'admin' || password === 'pnr123')
-    ) {
-      const admin: AdminUser = {
-        id: 'admin-gp',
-        name: 'Gangapur Road Outlet Manager',
-        email: cleanEmail,
-        role: 'ADMIN',
-        employeeRole: 'OUTLET_MANAGER',
-        outletAccess: ['gangapur-road'],
-        title: 'Franchise Partner (Gangapur Road)',
-      };
-      setUser(admin);
-      localStorage.setItem('pnr_auth_user', JSON.stringify(admin));
-      return { success: true };
-    }
-
-    if (
-      cleanEmail === 'kitchen.cr@puffsnrolls.com' &&
-      (password === 'kitchen2026' || password === 'admin' || password === 'pnr123')
-    ) {
-      const admin: AdminUser = {
-        id: 'admin-kitchen',
-        name: 'Ramesh Pawar (Kitchen Lead)',
-        email: cleanEmail,
-        role: 'ADMIN',
-        employeeRole: 'KITCHEN_STAFF',
-        outletAccess: ['cycle-circle'],
-        title: 'Head Baker (Cycle Circle)',
-      };
-      setUser(admin);
-      localStorage.setItem('pnr_auth_user', JSON.stringify(admin));
-      return { success: true };
+      console.warn('API employee login verification failed:', e);
     }
 
     return {
       success: false,
-      error: 'Invalid administrator credentials. Try admin@puffsnrolls.com / pnr@admin2026',
+      error: 'Invalid administrator credentials or server unavailable.',
     };
   }, []);
 
@@ -659,6 +550,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     setUser(null);
     localStorage.removeItem('pnr_auth_user');
+    fetch('/api/employees', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'LOGOUT' }),
+    }).catch(() => {});
+    fetch('/api/customers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'LOGOUT' }),
+    }).catch(() => {});
   }, []);
 
   const openCustomerLogin = useCallback(() => setIsCustomerLoginModalOpen(true), []);

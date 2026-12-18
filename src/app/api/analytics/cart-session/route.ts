@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
+import { requireAdminSession } from '@/lib/auth/server-session';
 import { CartSessionItem, FunnelStage } from '@/types';
 
 export async function POST(req: NextRequest) {
@@ -85,6 +86,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const searchParams = req.nextUrl.searchParams;
     const outletSlug = searchParams.get('outletSlug') || undefined;

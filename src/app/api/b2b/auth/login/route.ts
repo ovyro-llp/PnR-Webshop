@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { b2bRepository } from '@/lib/b2b/b2b-repository';
+import { B2B_SESSION_COOKIE, signSessionToken, checkRateLimit } from '@/lib/auth/server-session';
 
 export async function POST(req: NextRequest) {
+  const limited = checkRateLimit(req, 'b2b-login', 10, 60_000);
+  if (limited) return limited;
   try {
     const body = await req.json();
     const { clientSlug, username, password } = body;
@@ -41,8 +44,12 @@ export async function POST(req: NextRequest) {
       department: authResult.department,
     });
 
-    // Set secure cookie for client portal
-    response.cookies.set('pnr_b2b_session', JSON.stringify(sessionPayload), {
+    // Set signed HTTP-only cookie for client portal
+    const signedToken = signSessionToken({
+      ...sessionPayload,
+      exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    });
+    response.cookies.set(B2B_SESSION_COOKIE, signedToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',

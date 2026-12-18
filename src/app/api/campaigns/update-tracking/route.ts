@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
+import { requireAdminSession } from '@/lib/auth/server-session';
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json();
     const { campaignId, outletSlug, metaPixelId, googleAdsId, gtmId, capiAccessToken } = body;

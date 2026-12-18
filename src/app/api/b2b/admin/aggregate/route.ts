@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { b2bRepository } from '@/lib/b2b/b2b-repository';
+import { requireAdminSession } from '@/lib/auth/server-session';
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { searchParams } = new URL(req.url);
     const date = searchParams.get('date') || new Date().toISOString().split('T')[0];

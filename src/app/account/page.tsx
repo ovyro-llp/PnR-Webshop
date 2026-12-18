@@ -25,29 +25,27 @@ export default function AccountPage() {
   const [statusMessage, setStatusMessage] = useState('');
 
   useEffect(() => {
-    if (!user || !isCustomer) {
-      setOrders([]);
-      setLoadingOrders(false);
-      return;
-    }
-
-    const phone = (user as { phone?: string }).phone;
+    const phone = user && isCustomer ? (user as { phone?: string }).phone : undefined;
     if (!phone) {
-      setOrders([]);
-      setLoadingOrders(false);
       return;
     }
 
-    setLoadingOrders(true);
+    let cancelled = false;
     fetch(`/api/orders/list?phone=${encodeURIComponent(phone)}`)
       .then((res) => res.json())
       .then((data) => {
-        if (data.success) {
+        if (!cancelled && data.success) {
           setOrders(data.orders);
         }
       })
       .catch(console.error)
-      .finally(() => setLoadingOrders(false));
+      .finally(() => {
+        if (!cancelled) setLoadingOrders(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [user, isCustomer]);
 
   if (!user || !isCustomer) {

@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { b2bRepository } from '@/lib/b2b/b2b-repository';
+import { B2B_SESSION_COOKIE, signSessionToken, verifySessionToken } from '@/lib/auth/server-session';
 
 export async function GET(req: NextRequest) {
   try {
-    const sessionCookie = req.cookies.get('pnr_b2b_session');
+    const sessionCookie = req.cookies.get(B2B_SESSION_COOKIE);
     if (!sessionCookie || !sessionCookie.value) {
       return NextResponse.json({ authenticated: false, session: null }, { status: 401 });
     }
 
-    const cached = JSON.parse(sessionCookie.value);
+    const cached = verifySessionToken<Record<string, any>>(sessionCookie.value);
     if (!cached || (!cached.clientId && !cached.clientSlug)) {
       return NextResponse.json({ authenticated: false, session: null }, { status: 401 });
     }
@@ -43,7 +44,11 @@ export async function GET(req: NextRequest) {
       freshSession.clientSlug !== cached.clientSlug ||
       freshSession.departmentName !== cached.departmentName
     ) {
-      response.cookies.set('pnr_b2b_session', JSON.stringify(freshSession), {
+      const signedToken = signSessionToken({
+        ...freshSession,
+        exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+      });
+      response.cookies.set(B2B_SESSION_COOKIE, signedToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',

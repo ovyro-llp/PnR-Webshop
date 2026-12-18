@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { testMangwaleConnection } from '@/lib/logistics/mangwale';
 import { Outlet, MangwaleOutletConfig } from '@/types';
+import { getAdminSession, requireAdminSession } from '@/lib/auth/server-session';
+import { sanitizeOutletForPublic } from '@/lib/location/outlet-sanitizer';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const outlets = (await orderStore.getOutletsAsync()) || orderStore.getOutlets();
+    const adminSession = await getAdminSession(req);
+    const rawOutlets = (await orderStore.getOutletsAsync()) || orderStore.getOutlets();
+    const outlets = adminSession ? rawOutlets : rawOutlets.map(sanitizeOutletForPublic);
     return NextResponse.json({
       success: true,
       outlets,
@@ -20,6 +24,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json();
     const { action, outletData, idOrSlug, updates, mangwaleConfig, outletName } = body;

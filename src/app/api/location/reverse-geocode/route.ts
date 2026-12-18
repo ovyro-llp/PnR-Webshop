@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { OUTLETS } from '@/lib/data/mock-data';
 import { Outlet } from '@/types';
 import { orderStore } from '@/lib/store/order-store';
+import { checkRateLimit } from '@/lib/auth/server-session';
+import { sanitizeOutletForPublic } from '@/lib/location/outlet-sanitizer';
 
 // Haversine distance calculator
 function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -77,6 +79,8 @@ function matchNashikArea(rawArea: string, fallbackArea: string): string {
 }
 
 export async function GET(request: NextRequest) {
+  const limited = checkRateLimit(request, 'reverse-geocode', 40, 60_000);
+  if (limited) return limited;
   try {
     const { searchParams } = new URL(request.url);
     const latStr = searchParams.get('lat');
@@ -100,8 +104,10 @@ export async function GET(request: NextRequest) {
     }
 
     const liveOutlets = (await orderStore.getOutletsAsync()) || orderStore.getOutlets() || OUTLETS;
-    const { nearest, distanceKm, physicalNearest, physicalDistanceKm } =
+    const { nearest: rawNearest, distanceKm, physicalNearest: rawPhysicalNearest, physicalDistanceKm } =
       findNearestOutlet(lat, lng, liveOutlets);
+    const nearest = sanitizeOutletForPublic(rawNearest);
+    const physicalNearest = sanitizeOutletForPublic(rawPhysicalNearest);
 
     const googleApiKey = process.env.GOOGLE_MAPS_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 

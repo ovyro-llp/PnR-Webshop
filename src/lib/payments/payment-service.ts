@@ -278,16 +278,40 @@ export const paymentService = {
       throw new Error(acceptance.reason || `Orders cannot be placed for ${outlet.name} at this time.`);
     }
 
-    // Build Magic Checkout line_items in paise (sum of offer_price * quantity must equal amount * 100)
-    const totalPaise = Math.round(Number(amount) * 100);
+    // Reconcile item prices against authoritative server catalog when available
     const rawItems = Array.isArray(items) && items.length > 0 ? items : [];
-    const rawSubtotalPaise = rawItems.reduce(
+    const masterProducts = await orderStore.getMasterProductsAsync().catch(() => []);
+    const productById = new Map(masterProducts.map((p) => [p.id, p]));
+
+    const authoritativeItems = rawItems.map((it) => {
+      const catalogItem = productById.get(it.itemId);
+      const serverPrice = catalogItem && typeof catalogItem.price === 'number' && catalogItem.price > 0
+        ? catalogItem.price
+        : Number(it.price || 0);
+      return {
+        ...it,
+        price: serverPrice,
+      };
+    });
+
+    // Build Magic Checkout line_items in paise (sum of offer_price * quantity must equal amount * 100)
+    const serverSubtotal = authoritativeItems.reduce(
+      (sum, it) => sum + Number(it.price || 0) * Math.max(1, Number(it.quantity || 1)),
+      0
+    );
+    const effectiveRupees =
+      authoritativeItems.length > 0 && serverSubtotal > 0
+        ? Math.max(1, serverSubtotal - Math.min(Number(input.discount || 0), serverSubtotal))
+        : Number(amount);
+
+    const totalPaise = Math.round(effectiveRupees * 100);
+    const rawSubtotalPaise = authoritativeItems.reduce(
       (sum, it) => sum + Math.round(Number(it.price || 0) * 100) * Number(it.quantity || 1),
       0
     );
     const ratio = rawSubtotalPaise > 0 ? totalPaise / rawSubtotalPaise : 1;
 
-    const lineItems: RazorpayLineItem[] = rawItems.map((it) => {
+    const lineItems: RazorpayLineItem[] = authoritativeItems.map((it) => {
       const qty = Math.max(1, Number(it.quantity || 1));
       const unitPricePaise = Math.round(Number(it.price || 0) * 100);
       const offerUnitPaise = Math.max(0, Math.round(unitPricePaise * ratio));
@@ -342,7 +366,7 @@ export const paymentService = {
 
     // Call Razorpay API
     const rzpOrder = await createRazorpayOrder({
-      amount: Number(amount),
+      amount: effectiveRupees,
       receipt,
       notes,
       outletSlug: normalizedSlug,
@@ -371,11 +395,11 @@ export const paymentService = {
         specialInstructions: customer?.specialInstructions,
         coordinates: customer?.coordinates,
       },
-      items: items || [],
-      subtotal: Number(input.subtotal || amount),
+      items: authoritativeItems.length > 0 ? authoritativeItems : items || [],
+      subtotal: serverSubtotal > 0 ? serverSubtotal : Number(input.subtotal || amount),
       discount: Number(input.discount || 0),
       deliveryFee: 0,
-      total: Math.max(0, Number(input.subtotal || amount) - Number(input.discount || 0)),
+      total: effectiveRupees,
       paymentMethod: 'UPI',
       paymentStatus: 'PENDING',
       orderStatus: 'AWAITING_PAYMENT',
@@ -469,11 +493,10 @@ export const paymentService = {
           ...orderPayload.customer,
           coordinates: orderPayload.customer?.coordinates || existingOrder.customer?.coordinates,
         };
-        existingOrder.items = orderPayload.items || existingOrder.items;
-        existingOrder.subtotal = orderPayload.subtotal ?? existingOrder.subtotal;
-        existingOrder.discount = orderPayload.discount ?? existingOrder.discount;
+        if (!existingOrder.items || existingOrder.items.length === 0) {
+          existingOrder.items = orderPayload.items || existingOrder.items;
+        }
         existingOrder.deliveryFee = 0;
-        existingOrder.total = Math.max(0, Number(existingOrder.subtotal) - Number(existingOrder.discount || 0));
         existingOrder.paymentMethod = orderPayload.paymentMethod || 'UPI';
       }
 

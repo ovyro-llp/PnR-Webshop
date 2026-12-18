@@ -1,12 +1,45 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { CustomerAccount } from '@/types';
+import {
+  getAdminSession,
+  getCustomerSession,
+  requireAdminSession,
+  setCustomerSessionCookie,
+  clearCustomerSessionCookie,
+  hashPassword,
+  verifyPassword,
+  checkRateLimit,
+} from '@/lib/auth/server-session';
+
+function stripCustomerPassword(c: CustomerAccount) {
+  const { password: _password, ...safe } = c;
+  return safe;
+}
 
 export async function GET(req: NextRequest) {
   try {
+    const adminSession = await getAdminSession(req);
+    const customerSession = await getCustomerSession(req);
+    if (!adminSession && !customerSession) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search') || undefined;
     const phone = searchParams.get('phone') || undefined;
+
+    if (!adminSession && customerSession) {
+      const targetPhone = phone ? phone.replace(/\D/g, '').slice(-10) : customerSession.phone;
+      if (targetPhone !== customerSession.phone) {
+        return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+      }
+      const customer = await orderStore.getCustomerByPhoneAsync(customerSession.phone);
+      if (!customer) {
+        return NextResponse.json({ success: false, error: 'Customer not found' }, { status: 404 });
+      }
+      return NextResponse.json({ success: true, customer: stripCustomerPassword(customer) });
+    }
 
     if (phone) {
       const cleanPhone = phone.replace(/\D/g, '').slice(-10);
@@ -14,13 +47,13 @@ export async function GET(req: NextRequest) {
       if (!customer) {
         return NextResponse.json({ success: false, error: 'Customer not found' }, { status: 404 });
       }
-      return NextResponse.json({ success: true, customer });
+      return NextResponse.json({ success: true, customer: stripCustomerPassword(customer) });
     }
 
     const customers = await orderStore.getCustomersAsync(search);
     return NextResponse.json({
       success: true,
-      customers,
+      customers: customers.map(stripCustomerPassword),
       total: customers.length,
     });
   } catch (error: any) {
@@ -37,8 +70,16 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { action, phone, newPassword, name, email, password, address, area, pincode, customerData } = body;
 
+    if (action === 'LOGOUT') {
+      const res = NextResponse.json({ success: true });
+      clearCustomerSessionCookie(res);
+      return res;
+    }
+
     // 1. Password Reset by Admin
     if (action === 'RESET_PASSWORD') {
+      const auth = await requireAdminSession(req);
+      if ('errorResponse' in auth) return auth.errorResponse;
       const targetPhone = phone || customerData?.phone;
       const targetPassword = newPassword || customerData?.newPassword;
 
@@ -68,7 +109,7 @@ export async function POST(req: NextRequest) {
       const existing = await orderStore.getCustomerByPhoneAsync(cleanPhone);
       const customerName = existing?.name || 'Valued Customer';
 
-      const updated = await orderStore.updateCustomerPasswordAsync(cleanPhone, cleanPass);
+      const updated = await orderStore.updateCustomerPasswordAsync(cleanPhone, hashPassword(cleanPass));
       if (!updated) {
         return NextResponse.json(
           { success: false, error: 'Failed to update customer password in database' },
@@ -103,6 +144,9 @@ export async function POST(req: NextRequest) {
 
     // 2. Customer Login Verification
     if (action === 'VERIFY_LOGIN') {
+      const limited = checkRateLimit(req, 'customer-login', 10, 60_000);
+      if (limited) return limited;
+
       const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
       const cleanPass = (password || '').trim();
 
@@ -120,53 +164,35 @@ export async function POST(req: NextRequest) {
       }
 
       const customer = await orderStore.getCustomerByPhoneAsync(cleanPhone);
-      const isMasterTestPass = cleanPass === 'pnr@customer123' || cleanPass === '123456';
-
       if (!customer) {
-        if (isMasterTestPass) {
-          // Allow fallback login with test credentials
-          const fallbackUser = {
-            id: `cust-${Date.now()}`,
-            name: 'Valued Customer',
-            phone: cleanPhone,
-            role: 'CUSTOMER',
-            savedAddresses: [
-              {
-                id: 'addr-default',
-                label: 'Home',
-                address: 'College Road, Nashik',
-                area: 'College Road',
-                pincode: '422005',
-              },
-            ],
-          };
-          return NextResponse.json({ success: true, customer: fallbackUser });
-        }
         return NextResponse.json(
           { success: false, error: 'No account found with this phone number. Please click Register to create one.' },
           { status: 404 }
         );
       }
 
-      const isCorrectPassword = customer.password === cleanPass || isMasterTestPass;
-      if (!isCorrectPassword) {
+      if (!verifyPassword(cleanPass, customer.password)) {
         return NextResponse.json(
           { success: false, error: 'Incorrect password. Please verify and try again.' },
           { status: 401 }
         );
       }
 
-      return NextResponse.json({
-        success: true,
-        customer: {
-          id: customer.id,
-          name: customer.name,
-          phone: customer.phone,
-          email: customer.email,
-          role: 'CUSTOMER',
-          savedAddresses: customer.savedAddresses || [],
-        },
-      });
+      if (customer.password && !customer.password.startsWith('scrypt$')) {
+        orderStore.updateCustomerPasswordAsync(cleanPhone, hashPassword(cleanPass)).catch(() => {});
+      }
+
+      const customerUser = {
+        id: customer.id,
+        name: customer.name,
+        phone: customer.phone,
+        email: customer.email,
+        role: 'CUSTOMER' as const,
+        savedAddresses: customer.savedAddresses || [],
+      };
+      const res = NextResponse.json({ success: true, customer: customerUser });
+      setCustomerSessionCookie(res, { id: customer.id, phone: customer.phone, name: customer.name, role: 'CUSTOMER' });
+      return res;
     }
 
     // 3. Create or Register Customer
@@ -208,7 +234,7 @@ export async function POST(req: NextRequest) {
         name: cleanName,
         phone: cleanPhone,
         email: custEmail,
-        password: assignedPassword,
+        password: hashPassword(assignedPassword),
         savedAddresses,
       });
 
@@ -223,9 +249,9 @@ export async function POST(req: NextRequest) {
 
       const whatsappUrl = `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(shareText)}`;
 
-      return NextResponse.json({
+      const res = NextResponse.json({
         success: true,
-        customer: newCustomer,
+        customer: stripCustomerPassword(newCustomer),
         message: `Customer ${cleanName} created and saved to database`,
         loginInfo: {
           portalUrl: 'https://shop.puffsnrolls.com/login',
@@ -236,10 +262,14 @@ export async function POST(req: NextRequest) {
           whatsappUrl,
         },
       });
+      setCustomerSessionCookie(res, { id: newCustomer.id, phone: newCustomer.phone, name: newCustomer.name, role: 'CUSTOMER' });
+      return res;
     }
 
     // 4. Delete Customer
     if (action === 'DELETE') {
+      const auth = await requireAdminSession(req);
+      if ('errorResponse' in auth) return auth.errorResponse;
       const targetPhone = phone || customerData?.phone;
       if (!targetPhone) {
         return NextResponse.json(

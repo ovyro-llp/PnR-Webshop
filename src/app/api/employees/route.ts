@@ -1,8 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { Employee } from '@/types';
+import {
+  requireAdminSession,
+  setAdminSessionCookie,
+  clearAdminSessionCookie,
+  hashPassword,
+  verifyPassword,
+  checkRateLimit,
+} from '@/lib/auth/server-session';
+
+function stripEmployeePassword(emp: Employee) {
+  const { password: _password, ...safe } = emp;
+  return safe;
+}
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { searchParams } = new URL(req.url);
     const outlet = searchParams.get('outlet') || 'all';
@@ -10,7 +25,7 @@ export async function GET(req: NextRequest) {
     const employees = await orderStore.getEmployeesAsync(outlet);
     return NextResponse.json({
       success: true,
-      employees,
+      employees: employees.map(stripEmployeePassword),
     });
   } catch (error) {
     console.error('Failed to get employees:', error);
@@ -26,7 +41,15 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { action, employeeId, employeeData, updates } = body;
 
+    if (action === 'LOGOUT') {
+      const res = NextResponse.json({ success: true });
+      clearAdminSessionCookie(res);
+      return res;
+    }
+
     if (action === 'CREATE') {
+      const auth = await requireAdminSession(req);
+      if ('errorResponse' in auth) return auth.errorResponse;
       const { name, email, phone, role, outletSlug, designation, password } = employeeData || {};
       if (!name || !email || !role) {
         return NextResponse.json(
@@ -45,7 +68,7 @@ export async function POST(req: NextRequest) {
         outletSlug: outletSlug || 'all',
         designation: designation || role.replace('_', ' '),
         status: 'ACTIVE',
-        password: assignedPassword,
+        password: hashPassword(assignedPassword),
       });
 
       const cleanPhone = (phone || '').replace(/\D/g, '');
@@ -81,6 +104,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'RESET_PASSWORD') {
+      const auth = await requireAdminSession(req);
+      if ('errorResponse' in auth) return auth.errorResponse;
       const { newPassword } = body;
       if (!employeeId || !newPassword) {
         return NextResponse.json(
@@ -97,7 +122,7 @@ export async function POST(req: NextRequest) {
       }
 
       const updated = await orderStore.updateEmployeeAsync(employeeId, {
-        password: newPassword.trim(),
+        password: hashPassword(newPassword.trim()),
       });
 
       if (!updated) {
@@ -140,6 +165,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'VERIFY_LOGIN') {
+      const limited = checkRateLimit(req, 'admin-login', 10, 60_000);
+      if (limited) return limited;
+
       const { email, password } = body;
       const cleanEmail = (email || '').trim().toLowerCase();
       const cleanPass = (password || '').trim();
@@ -156,46 +184,24 @@ export async function POST(req: NextRequest) {
         (e) => (e.email || '').trim().toLowerCase() === cleanEmail
       );
 
-      // Check known role default fallback passwords
+      const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD || 'pnr@admin2026';
       const isMasterAdminPass =
-        (cleanEmail === 'admin@puffsnrolls.com' || cleanEmail === 'admin') &&
-        (cleanPass === 'pnr@admin2026' || cleanPass === 'admin');
-
-      const isMarketingPass =
-        cleanEmail === 'marketing@puffsnrolls.com' &&
-        (cleanPass === 'pnr@marketing2026' || cleanPass === 'admin' || cleanPass === 'pnr123');
-
-      const isCycleCirclePass =
-        (cleanEmail === 'cyclecircle@puffsnrolls.com' || cleanEmail === 'collegeroad@puffsnrolls.com') &&
-        (cleanPass === 'cycle2026' || cleanPass === 'college2026' || cleanPass === 'admin' || cleanPass === 'pnr123');
-
-      const isNdPatelPass =
-        (cleanEmail === 'ndpatel@puffsnrolls.com' || cleanEmail === 'ndpatelroad@puffsnrolls.com') &&
-        (cleanPass === 'ndpatel2026' || cleanPass === 'admin' || cleanPass === 'pnr123');
-
-      const isGangapurPass =
-        (cleanEmail === 'gangapur@puffsnrolls.com' || cleanEmail === 'gangapurroad@puffsnrolls.com') &&
-        (cleanPass === 'gangapur2026' || cleanPass === 'admin' || cleanPass === 'pnr123');
-
-      const isKitchenPass =
-        cleanEmail === 'kitchen.cr@puffsnrolls.com' &&
-        (cleanPass === 'kitchen2026' || cleanPass === 'admin' || cleanPass === 'pnr123');
+        cleanEmail === 'admin@puffsnrolls.com' && cleanPass === superAdminPassword;
 
       if (!emp) {
-        // Fallback for master super admin even if not in roster
         if (isMasterAdminPass) {
-          return NextResponse.json({
-            success: true,
-            user: {
-              id: 'admin-super',
-              name: 'Headquarters Operations',
-              email: 'admin@puffsnrolls.com',
-              role: 'ADMIN',
-              employeeRole: 'SUPER_ADMIN',
-              outletAccess: ['all'],
-              title: 'Master Brand Administrator',
-            },
-          });
+          const adminUser = {
+            id: 'admin-super',
+            name: 'Headquarters Operations',
+            email: 'admin@puffsnrolls.com',
+            role: 'ADMIN' as const,
+            employeeRole: 'SUPER_ADMIN' as const,
+            outletAccess: ['all'],
+            title: 'Master Brand Administrator',
+          };
+          const res = NextResponse.json({ success: true, user: adminUser });
+          setAdminSessionCookie(res, adminUser);
+          return res;
         }
 
         return NextResponse.json(
@@ -212,13 +218,7 @@ export async function POST(req: NextRequest) {
       }
 
       const isPasswordMatch =
-        (emp.password && emp.password === cleanPass) ||
-        isMasterAdminPass ||
-        isMarketingPass ||
-        isCycleCirclePass ||
-        isNdPatelPass ||
-        isGangapurPass ||
-        isKitchenPass;
+        verifyPassword(cleanPass, emp.password) || isMasterAdminPass;
 
       if (!isPasswordMatch) {
         return NextResponse.json(
@@ -227,22 +227,30 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Update lastLogin timestamp asynchronously
-      orderStore.updateEmployeeAsync(emp.id, { lastLogin: new Date().toISOString() }).catch(() => {});
+      // Upgrade legacy plaintext password to scrypt hash and update lastLogin
+      const loginUpdates: Partial<Employee> = { lastLogin: new Date().toISOString() };
+      if (emp.password && !emp.password.startsWith('scrypt$') && verifyPassword(cleanPass, emp.password)) {
+        loginUpdates.password = hashPassword(cleanPass);
+      }
+      orderStore.updateEmployeeAsync(emp.id, loginUpdates).catch(() => {});
 
-      return NextResponse.json({
-        success: true,
-        user: {
-          id: emp.id,
-          name: emp.name,
-          email: emp.email,
-          role: 'ADMIN',
-          employeeRole: emp.role,
-          outletAccess: emp.outletSlug === 'all' ? ['all'] : [emp.outletSlug],
-          title: emp.designation,
-        },
-      });
+      const adminUser = {
+        id: emp.id,
+        name: emp.name,
+        email: emp.email,
+        role: 'ADMIN' as const,
+        employeeRole: emp.role,
+        outletAccess: emp.outletSlug === 'all' ? ['all'] : [emp.outletSlug],
+        title: emp.designation,
+      };
+      const res = NextResponse.json({ success: true, user: adminUser });
+      setAdminSessionCookie(res, adminUser);
+      return res;
     }
+
+    // All remaining mutations require Admin authentication
+    const auth = await requireAdminSession(req);
+    if ('errorResponse' in auth) return auth.errorResponse;
 
     if (action === 'UPDATE') {
       if (!employeeId || !updates) {

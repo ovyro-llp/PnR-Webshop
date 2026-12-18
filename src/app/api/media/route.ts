@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMediaUploads, createMediaUpload } from '@/lib/db';
+import { requireAdminSession } from '@/lib/auth/server-session';
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAdminSession(request);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { searchParams } = new URL(request.url);
     const limit = parseInt(searchParams.get('limit') || '50', 10);
@@ -14,6 +20,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdminSession(request);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const contentType = request.headers.get('content-type') || '';
 
@@ -57,6 +65,20 @@ export async function POST(request: NextRequest) {
       const base64Index = dataUrl.indexOf('base64,');
       const base64Part = base64Index !== -1 ? dataUrl.slice(base64Index + 7) : dataUrl;
       byteSize = body.byteSize || Math.floor((base64Part.length * 3) / 4);
+    }
+
+    if (!ALLOWED_IMAGE_MIMES.has(mimeType.toLowerCase())) {
+      return NextResponse.json(
+        { success: false, error: 'Unsupported file type. Only JPEG, PNG, WebP, and GIF images are allowed.' },
+        { status: 400 }
+      );
+    }
+
+    if (byteSize > MAX_MEDIA_BYTES) {
+      return NextResponse.json(
+        { success: false, error: 'Image size exceeds the 5 MB maximum limit.' },
+        { status: 400 }
+      );
     }
 
     const media = await createMediaUpload({

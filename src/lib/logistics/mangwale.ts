@@ -1066,11 +1066,10 @@ export function verifyMangwaleWebhookSignature({
     process.env.MANGWALE_WEBHOOK_SECRET ||
     '74674008326d8f803ee968e532eaa66e01a1fc85c2f7409e744e10f2f0cc8ff1';
 
-  // If simulation / local sandbox test without signature or matching mock
+  // Allow mock signatures ONLY in non-production environments
   if (
-    signature === 'mock_webhook_signature' ||
-    signature.startsWith('mock_') ||
-    (!signature && process.env.NODE_ENV !== 'production')
+    process.env.NODE_ENV !== 'production' &&
+    (!signature || signature === 'mock_webhook_signature' || signature.startsWith('mock_'))
   ) {
     return true;
   }

@@ -3,6 +3,9 @@ import { getMediaUploadById, deleteMediaUpload } from '@/lib/db';
 import fs from 'fs';
 import path from 'path';
 import mediaStaticMap from '@/lib/data/media-static-map.json';
+import { requireAdminSession } from '@/lib/auth/server-session';
+
+const SAFE_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
 
 export async function GET(
   request: NextRequest,
@@ -20,12 +23,17 @@ export async function GET(
         const base64Data = dataUrl.slice(base64Index + 7);
         const buffer = Buffer.from(base64Data, 'base64');
 
+        const safeMime = SAFE_IMAGE_MIMES.has((media.mimeType || '').toLowerCase())
+          ? media.mimeType
+          : 'image/jpeg';
+
         return new NextResponse(buffer, {
           status: 200,
           headers: {
-            'Content-Type': media.mimeType || 'image/jpeg',
+            'Content-Type': safeMime,
             'Content-Length': buffer.length.toString(),
             'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
             'Access-Control-Allow-Origin': '*',
             'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
             'Cross-Origin-Resource-Policy': 'cross-origin',
@@ -65,6 +73,8 @@ export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdminSession(request);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { id } = await context.params;
     const success = await deleteMediaUpload(id);

@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
+import { requireAdminSession, checkRateLimit } from '@/lib/auth/server-session';
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
+  const limited = checkRateLimit(req, 'admin-order-create', 20, 60_000);
+  if (limited) return limited;
   try {
     const body = await req.json();
 

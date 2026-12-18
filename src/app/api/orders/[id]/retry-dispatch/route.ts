@@ -2,11 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { orderRepository } from '@/lib/db/order-repository';
 import { dispatchToMangwale } from '@/lib/logistics/mangwale';
+import { requireAdminSession, checkRateLimit } from '@/lib/auth/server-session';
 
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
+  const limited = checkRateLimit(req, 'retry-dispatch', 10, 60_000);
+  if (limited) return limited;
   try {
     const { id } = await params;
     const order =

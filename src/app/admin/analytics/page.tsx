@@ -117,16 +117,12 @@ export default function AnalyticsDashboardPage() {
     campaigns?: CampaignAnalytics[];
   }>({});
   const [outlets, setOutlets] = useState<Outlet[]>(OUTLETS);
-  const [selectedOutlet, setSelectedOutlet] = useState<string>(
+  const [selectedOutletState, setSelectedOutlet] = useState<string>(
     adminUser?.outletAccess && !adminUser.outletAccess.includes('all') ? adminUser.outletAccess[0] : 'all'
   );
+  const selectedOutlet =
+    isOutletManager && adminUser?.outletAccess?.[0] ? adminUser.outletAccess[0] : selectedOutletState;
   const [isLoading, setIsLoading] = useState<boolean>(true);
-
-  useEffect(() => {
-    if (isOutletManager && adminUser?.outletAccess?.[0]) {
-      setSelectedOutlet(adminUser.outletAccess[0]);
-    }
-  }, [isOutletManager, adminUser]);
 
   const fetchOutlets = async () => {
     try {
@@ -156,11 +152,32 @@ export default function AnalyticsDashboardPage() {
   };
 
   useEffect(() => {
-    fetchOutlets();
+    let active = true;
+    fetch('/api/outlets')
+      .then((r) => r.json())
+      .then((data) => {
+        if (active && data.success && data.outlets) setOutlets(data.outlets);
+      })
+      .catch((e) => console.error(e));
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
-    fetchAnalytics();
+    let active = true;
+    fetch(`/api/analytics?outlet=${selectedOutlet}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (active && data.success) setAnalyticsData(data);
+      })
+      .catch((err) => console.error('Failed to load analytics', err))
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [selectedOutlet]);
 
   const summary = analyticsData.summary || {

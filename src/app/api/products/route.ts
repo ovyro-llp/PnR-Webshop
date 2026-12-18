@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
+import { requireAdminSession } from '@/lib/auth/server-session';
 
 export async function GET(req: NextRequest) {
   try {
@@ -35,6 +36,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json();
     const { action, productData, id, updates, outletSlug, itemId, isAvailable, itemIds } = body;

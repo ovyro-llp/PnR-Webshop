@@ -2,14 +2,29 @@ import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { orderRepository } from '@/lib/db/order-repository';
 import { Order } from '@/types';
+import { getAdminSession, getCustomerSession } from '@/lib/auth/server-session';
 
 export async function GET(req: NextRequest) {
   try {
+    const adminSession = await getAdminSession(req);
+    const customerSession = await getCustomerSession(req);
+    if (!adminSession && !customerSession) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(req.url);
     const outletSlug = searchParams.get('outlet');
-    const phone = searchParams.get('phone');
+    let phone = searchParams.get('phone');
     const statusParam = searchParams.get('status')?.toUpperCase() || 'PAID';
     const includePending = searchParams.get('includePending') === 'true';
+
+    // Non-admin customers may only query their own phone number
+    if (!adminSession && customerSession) {
+      phone = customerSession.phone;
+    }
 
     // 1. Fetch from PostgreSQL (with in-memory fallback)
     let rawOrders: Order[] = [];

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { extractMetaPixelId } from '@/lib/marketing/marketing-storage';
+import { requireAdminSession } from '@/lib/auth/server-session';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -27,6 +28,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json();
     const { action, tags, campaignData, campaignId, trackingUpdates } = body;

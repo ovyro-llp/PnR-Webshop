@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { fetchMangwaleOrderStatus, getMangwaleTrackingUrl } from '@/lib/logistics/mangwale';
 import { Order } from '@/types';
+import { requireAdminSession } from '@/lib/auth/server-session';
 
 export async function GET(
   _req: NextRequest,
@@ -75,6 +76,8 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { id } = await params;
     const body = await req.json();
@@ -97,6 +100,13 @@ export async function PATCH(
     if (orderStatus) {
       const res = orderStore.updateOrderStatus(id, orderStatus);
       if (res) updated = res;
+      if (orderStatus === 'DELIVERED' && updated.mangwale?.taskId && updated.mangwale.status !== 'DELIVERED') {
+        const synced = orderStore.updateMangwaleStatus(updated.mangwale.taskId, {
+          status: 'DELIVERED',
+          deliveredAt: updated.mangwale.deliveredAt || new Date().toISOString(),
+        });
+        if (synced) updated = synced;
+      }
     }
 
     if (riderName || riderPhone || riderVehicleNo || estimatedMinutes !== undefined || notes) {

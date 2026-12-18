@@ -1,10 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { b2bRepository } from '@/lib/b2b/b2b-repository';
+import {
+  B2B_SESSION_COOKIE,
+  getAdminSession,
+  requireAdminSession,
+  verifySessionToken,
+} from '@/lib/auth/server-session';
 
 export async function POST(req: NextRequest) {
   try {
+    const adminSession = await getAdminSession(req);
+    const b2bSession = verifySessionToken<Record<string, any>>(
+      req.cookies.get(B2B_SESSION_COOKIE)?.value
+    );
+    if (!adminSession && !b2bSession) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
     const body = await req.json();
     const { clientSlug, departmentId, clientUserId, deliveryDate, deliveryTimeSlot, items, notes } = body;
+
+    if (!adminSession && b2bSession && b2bSession.clientSlug !== clientSlug) {
+      return NextResponse.json({ error: 'Forbidden: client mismatch.' }, { status: 403 });
+    }
 
     // Validate essential fields
     if (!clientSlug || !departmentId) {
@@ -60,10 +77,22 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
+    const adminSession = await getAdminSession(req);
+    const b2bSession = verifySessionToken<Record<string, any>>(
+      req.cookies.get(B2B_SESSION_COOKIE)?.value
+    );
+    if (!adminSession && !b2bSession) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
     const date = searchParams.get('date') || undefined;
-    const clientId = searchParams.get('clientId') || undefined;
-    const departmentId = searchParams.get('departmentId') || undefined;
+    const clientId = adminSession
+      ? searchParams.get('clientId') || undefined
+      : b2bSession?.clientId;
+    const departmentId = adminSession
+      ? searchParams.get('departmentId') || undefined
+      : b2bSession?.departmentId || searchParams.get('departmentId') || undefined;
     const status = searchParams.get('status') || undefined;
 
     const orders = await b2bRepository.getB2BOrders({
@@ -81,6 +110,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json();
     const { orderId, status } = body;
