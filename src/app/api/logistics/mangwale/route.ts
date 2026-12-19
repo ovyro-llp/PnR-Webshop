@@ -8,6 +8,7 @@ import {
   resolveMangwaleCredentials,
 } from '@/lib/logistics/mangwale';
 import { Order } from '@/types';
+import { requireAdminPermission } from '@/lib/auth/server-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +17,8 @@ export const dynamic = 'force-dynamic';
  * Real-time queries for Mangwale orders, delivery fleet, and tracking
  */
 export async function GET(req: NextRequest) {
+  const auth = await requireAdminPermission(req, 'orders:view');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { searchParams } = new URL(req.url);
     const orderId = searchParams.get('orderId');
@@ -117,6 +120,8 @@ export async function GET(req: NextRequest) {
  * Real-time actions: sync all active orders with Mangwale or dispatch an order
  */
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminPermission(req, 'orders:dispatch');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json().catch(() => ({}));
     const { action, orderId, outletSlug } = body;

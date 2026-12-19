@@ -1,16 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { extractMetaPixelId } from '@/lib/marketing/marketing-storage';
-import { requireAdminSession } from '@/lib/auth/server-session';
+import { getAdminSession, requireAdminPermission } from '@/lib/auth/server-session';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const tags = await orderStore.getMarketingTagsAsync();
-    const campaigns = orderStore.getCampaigns();
-    const analytics = orderStore.getCampaignAnalytics();
+    const adminSession = await getAdminSession(req);
+    const rawTags = await orderStore.getMarketingTagsAsync();
+    const rawCampaigns = orderStore.getCampaigns();
+    const analytics = adminSession ? orderStore.getCampaignAnalytics() : {};
+
+    const tags = adminSession
+      ? rawTags
+      : (() => {
+          const { metaCapiAccessToken: _t, ...publicTags } = rawTags as Record<string, unknown>;
+          return publicTags;
+        })();
+
+    const campaigns = adminSession
+      ? rawCampaigns
+      : rawCampaigns.map(({ capiAccessToken: _c, ...publicCamp }) => publicCamp);
 
     return NextResponse.json({
       success: true,
@@ -28,7 +40,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireAdminSession(req);
+  const auth = await requireAdminPermission(req, ['marketing:manage_campaigns', 'marketing:manage_pixels']);
   if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json();

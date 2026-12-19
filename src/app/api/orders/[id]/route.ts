@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { fetchMangwaleOrderStatus, getMangwaleTrackingUrl } from '@/lib/logistics/mangwale';
 import { Order } from '@/types';
-import { requireAdminSession } from '@/lib/auth/server-session';
+import { requireAdminPermission } from '@/lib/auth/server-session';
 
 export async function GET(
   _req: NextRequest,
@@ -76,7 +76,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdminSession(req);
+  const auth = await requireAdminPermission(req, ['orders:manage_status', 'orders:dispatch']);
   if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { id } = await params;

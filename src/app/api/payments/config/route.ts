@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
-import { requireAdminSession } from '@/lib/auth/server-session';
+import { requireAdminPermission } from '@/lib/auth/server-session';
 
 export async function GET() {
   try {
@@ -56,7 +56,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireAdminSession(req);
+  const auth = await requireAdminPermission(req, 'outlets:manage_mangwale_api');
   if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json();

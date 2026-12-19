@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
-import { EmployeeRole } from '@/types';
+import { EmployeeRole, Permission } from '@/types';
+import { hasAnyPermission } from '@/lib/auth/rbac';
 
 export const ADMIN_SESSION_COOKIE = 'pnr_admin_session';
 export const CUSTOMER_SESSION_COOKIE = 'pnr_customer_session';
@@ -149,6 +150,25 @@ export async function requireAdminSession(
     };
   }
   return { session };
+}
+
+export async function requireAdminPermission(
+  req: NextRequest,
+  required: Permission | Permission[]
+): Promise<{ session: AdminSessionPayload } | { errorResponse: NextResponse }> {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth;
+
+  const perms = Array.isArray(required) ? required : [required];
+  if (!hasAnyPermission(auth.session.employeeRole, perms)) {
+    return {
+      errorResponse: NextResponse.json(
+        { success: false, error: 'Forbidden: Insufficient role permissions.' },
+        { status: 403 }
+      ),
+    };
+  }
+  return auth;
 }
 
 export function hashPassword(password: string): string {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { Employee } from '@/types';
 import {
-  requireAdminSession,
+  requireAdminPermission,
   setAdminSessionCookie,
   clearAdminSessionCookie,
   hashPassword,
@@ -16,7 +16,7 @@ function stripEmployeePassword(emp: Employee) {
 }
 
 export async function GET(req: NextRequest) {
-  const auth = await requireAdminSession(req);
+  const auth = await requireAdminPermission(req, 'staff:view');
   if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { searchParams } = new URL(req.url);
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'CREATE') {
-      const auth = await requireAdminSession(req);
+      const auth = await requireAdminPermission(req, 'staff:manage_employees');
       if ('errorResponse' in auth) return auth.errorResponse;
       const { name, email, phone, role, outletSlug, designation, password } = employeeData || {};
       if (!name || !email || !role) {
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'RESET_PASSWORD') {
-      const auth = await requireAdminSession(req);
+      const auth = await requireAdminPermission(req, 'staff:manage_employees');
       if ('errorResponse' in auth) return auth.errorResponse;
       const { newPassword } = body;
       if (!employeeId || !newPassword) {
@@ -248,8 +248,8 @@ export async function POST(req: NextRequest) {
       return res;
     }
 
-    // All remaining mutations require Admin authentication
-    const auth = await requireAdminSession(req);
+    // All remaining mutations require staff management permission
+    const auth = await requireAdminPermission(req, 'staff:manage_employees');
     if ('errorResponse' in auth) return auth.errorResponse;
 
     if (action === 'UPDATE') {

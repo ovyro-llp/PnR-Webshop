@@ -124,6 +124,7 @@ export const orderRepository = {
             NOW(), NOW()
           )
           ON CONFLICT (id) DO UPDATE SET
+            outlet_slug = EXCLUDED.outlet_slug,
             customer_name = EXCLUDED.customer_name,
             customer_phone = EXCLUDED.customer_phone,
             customer_email = EXCLUDED.customer_email,

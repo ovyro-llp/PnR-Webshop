@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
 import { orderRepository } from '@/lib/db/order-repository';
 import { Order } from '@/types';
-import { requireAdminSession } from '@/lib/auth/server-session';
+import { requireAdminPermission } from '@/lib/auth/server-session';
 
 export async function GET(req: NextRequest) {
-  const auth = await requireAdminSession(req);
+  const auth = await requireAdminPermission(req, 'analytics:view_outlet');
   if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { searchParams } = new URL(req.url);

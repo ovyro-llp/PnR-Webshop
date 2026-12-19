@@ -294,14 +294,29 @@ export const paymentService = {
       };
     });
 
-    // Build Magic Checkout line_items in paise (sum of offer_price * quantity must equal amount * 100)
     const serverSubtotal = authoritativeItems.reduce(
       (sum, it) => sum + Number(it.price || 0) * Math.max(1, Number(it.quantity || 1)),
       0
     );
+
+    // Reconcile discount against active server campaign (never trust arbitrary client discount)
+    let serverDiscount = 0;
+    if (campaignSlug && campaignSlug !== 'direct') {
+      const activeCampaign = orderStore.getCampaign(normalizedSlug, campaignSlug);
+      if (
+        activeCampaign &&
+        activeCampaign.active &&
+        activeCampaign.discountPercentage > 0 &&
+        serverSubtotal >= (activeCampaign.minOrderValue || 0)
+      ) {
+        serverDiscount = Math.round((serverSubtotal * activeCampaign.discountPercentage) / 100);
+      }
+    }
+
+    // Build Magic Checkout line_items in paise (sum of offer_price * quantity must equal amount * 100)
     const effectiveRupees =
       authoritativeItems.length > 0 && serverSubtotal > 0
-        ? Math.max(1, serverSubtotal - Math.min(Number(input.discount || 0), serverSubtotal))
+        ? Math.max(1, serverSubtotal - Math.min(serverDiscount, serverSubtotal))
         : Number(amount);
 
     const totalPaise = Math.round(effectiveRupees * 100);
@@ -397,7 +412,7 @@ export const paymentService = {
       },
       items: authoritativeItems.length > 0 ? authoritativeItems : items || [],
       subtotal: serverSubtotal > 0 ? serverSubtotal : Number(input.subtotal || amount),
-      discount: Number(input.discount || 0),
+      discount: serverDiscount,
       deliveryFee: 0,
       total: effectiveRupees,
       paymentMethod: 'UPI',

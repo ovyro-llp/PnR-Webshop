@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { paymentService } from '@/lib/payments/payment-service';
+import { requireAdminSession } from '@/lib/auth/server-session';
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await req.json().catch(() => ({}));
     const { amount, currency = 'INR', receipt, notes, outletSlug = 'cycle-circle' } = body;
