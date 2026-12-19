@@ -7,6 +7,7 @@ import { CartProvider } from '@/context/CartContext';
 import { LocationProvider } from '@/context/LocationContext';
 import { CustomerLoginModal } from '@/components/auth/CustomerLoginModal';
 import { LocationPromptModal } from '@/components/location/LocationPromptModal';
+import { StoreClosedBadge } from '@/components/layout/StoreClosedBadge';
 import { orderStore } from '@/lib/store/order-store';
 import { parseCustomHeaderScripts } from '@/lib/marketing/parse-header-scripts';
 import { CustomHeaderScripts } from '@/components/marketing/CustomHeaderScripts';
@@ -82,6 +83,7 @@ export default async function RootLayout({
                 {children}
                 <CustomerLoginModal />
                 <LocationPromptModal />
+                <StoreClosedBadge />
               </CartProvider>
             </TrackingProvider>
           </LocationProvider>
