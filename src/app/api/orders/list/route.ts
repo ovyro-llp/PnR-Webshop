@@ -66,9 +66,11 @@ export async function GET(req: NextRequest) {
     } else if (statusParam === 'ALL' || includePending) {
       orders = rawOrders;
     } else {
-      // Default: 'PAID' - only captured payments
+      // Default: 'PAID' - captured and refunded payments (exclude unpaid AWAITING_PAYMENT)
       orders = orders.filter(
-        (o) => o.orderStatus !== 'AWAITING_PAYMENT' && o.paymentStatus === 'COMPLETED'
+        (o) =>
+          o.orderStatus !== 'AWAITING_PAYMENT' &&
+          (o.paymentStatus === 'COMPLETED' || o.paymentStatus === 'REFUNDED')
       );
     }
 

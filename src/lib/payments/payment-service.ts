@@ -723,9 +723,84 @@ export const paymentService = {
         (await orderStore.getOrderByIdAsync(rzpOrderId)) ||
         orderStore.getOrderById(rzpOrderId);
 
+      // Reconstruct order from Razorpay if draftOrder wasn't persisted to DB/memory
+      if (!order) {
+        let fetchedOrder = orderEntity;
+        if (!fetchedOrder) {
+          const { instance, isDemoMode } = await getRazorpayClientAsync();
+          if (instance && !isDemoMode) {
+            try {
+              fetchedOrder = await instance.orders.fetch(rzpOrderId);
+            } catch (e) {
+              console.warn('[PaymentService Webhook] Failed to fetch Razorpay order:', e);
+            }
+          }
+        }
+
+        const notes = (fetchedOrder?.notes && typeof fetchedOrder.notes === 'object'
+          ? fetchedOrder.notes
+          : paymentEntity?.notes && typeof paymentEntity.notes === 'object'
+          ? paymentEntity.notes
+          : {}) as Record<string, string>;
+        const rawOutlet = notes.outletSlug || notes.outlet_slug || 'cycle-circle';
+        const normalizedSlug = orderStore.normalizeOutletSlug(rawOutlet);
+        const paidRupees = Math.round(Number(paymentEntity?.amount || fetchedOrder?.amount || 0)) / 100;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const rawLineItems: any[] = Array.isArray(fetchedOrder?.line_items) ? fetchedOrder.line_items : [];
+
+        order = {
+          id: `ord-${Date.now()}`,
+          orderNumber: `PNR-${Math.floor(10000 + Math.random() * 90000)}`,
+          outletSlug: normalizedSlug,
+          campaignSlug: notes.campaignSlug || 'direct',
+          customer: {
+            name: notes.customerName || 'Valued Customer',
+            phone: notes.customerPhone || '9822012345',
+            email: paymentEntity?.email ? String(paymentEntity.email) : undefined,
+            address: notes.deliveryAddress || notes.doorstep_address || 'Nashik Doorstep Location',
+            area: notes.deliveryArea || 'Nashik City',
+            pincode: notes.deliveryPincode || '422005',
+          },
+          items:
+            rawLineItems.length > 0
+              ? rawLineItems.map((li, idx) => {
+                  const qty = Math.max(1, Number(li.quantity || 1));
+                  const unitPrice = Math.round(Number(li.offer_price ?? li.price ?? 0)) / 100;
+                  return {
+                    itemId: String(li.product_id || li.sku || `rzp-item-${idx + 1}`),
+                    name: String(li.name || 'Bakery Item'),
+                    price: unitPrice,
+                    quantity: qty,
+                    total: unitPrice * qty,
+                  };
+                })
+              : [
+                  {
+                    itemId: 'rzp-webhook-item',
+                    name: 'Bakery Order',
+                    price: paidRupees,
+                    quantity: 1,
+                    total: paidRupees,
+                  },
+                ],
+          subtotal: paidRupees,
+          discount: 0,
+          deliveryFee: 0,
+          total: paidRupees,
+          paymentMethod: String(paymentEntity?.method || '').toLowerCase() === 'card' ? 'CARD' : 'UPI',
+          paymentStatus: 'PENDING',
+          orderStatus: 'AWAITING_PAYMENT',
+          mangwale: { status: 'PENDING', notes: 'Reconstructed from Razorpay webhook' },
+          razorpayOrderId: rzpOrderId,
+          razorpayPaymentId: rzpPaymentId,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+      }
+
       if (order) {
-        // If already completed, nothing to do
-        if (order.paymentStatus === 'COMPLETED') {
+        // If already completed or refunded, nothing to do
+        if (order.paymentStatus === 'COMPLETED' || order.paymentStatus === 'REFUNDED') {
           return { status: 'already_completed' };
         }
 
@@ -896,12 +971,12 @@ export const paymentService = {
     const syncedOrders: Array<{ id: string; orderNumber: string; total: number; customerName: string }> = [];
 
     for (const payment of payments) {
-      if (payment?.status !== 'captured' || !payment?.order_id) {
+      if (payment?.status !== 'captured' || !payment?.id) {
         continue;
       }
 
-      const rzpOrderId = String(payment.order_id);
       const rzpPaymentId = String(payment.id);
+      const rzpOrderId = payment.order_id ? String(payment.order_id) : rzpPaymentId;
 
       const existing =
         (await orderRepository.getOrderById(rzpOrderId)) ||
@@ -909,17 +984,19 @@ export const paymentService = {
         (await orderStore.getOrderByIdAsync(rzpOrderId)) ||
         orderStore.getOrderById(rzpOrderId);
 
-      if (existing && existing.paymentStatus === 'COMPLETED') {
+      if (existing && (existing.paymentStatus === 'COMPLETED' || existing.paymentStatus === 'REFUNDED')) {
         skippedCount += 1;
         continue;
       }
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let rzpOrder: any = null;
-      try {
-        rzpOrder = await instance.orders.fetch(rzpOrderId);
-      } catch (err) {
-        console.warn(`[Razorpay Sync] Failed to fetch order ${rzpOrderId}:`, err);
+      if (payment.order_id) {
+        try {
+          rzpOrder = await instance.orders.fetch(rzpOrderId);
+        } catch (err) {
+          console.warn(`[Razorpay Sync] Failed to fetch order ${rzpOrderId}:`, err);
+        }
       }
 
       const notes = (rzpOrder?.notes && typeof rzpOrder.notes === 'object' ? rzpOrder.notes : {}) as Record<string, string>;

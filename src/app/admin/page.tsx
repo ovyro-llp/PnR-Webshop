@@ -287,9 +287,11 @@ export default function AdminPage() {
     return () => window.removeEventListener('pnr-order-read', handleReadEvent);
   }, []);
 
-  // Strictly filter to confirmed, paid orders (Zero Awaiting Payment / uncompleted checkouts)
+  // Strictly filter to confirmed, paid or refunded orders (Zero Awaiting Payment / uncompleted checkouts)
   const confirmedOrders = orders.filter(
-    (o) => o.orderStatus !== 'AWAITING_PAYMENT' && o.paymentStatus === 'COMPLETED'
+    (o) =>
+      o.orderStatus !== 'AWAITING_PAYMENT' &&
+      (o.paymentStatus === 'COMPLETED' || o.paymentStatus === 'REFUNDED')
   );
 
   const filteredOrders =
@@ -297,7 +299,9 @@ export default function AdminPage() {
       ? confirmedOrders
       : confirmedOrders.filter((o) => o.outletSlug === selectedOutletFilter);
 
-  const totalRevenue = filteredOrders.reduce((sum, o) => sum + o.total, 0);
+  const totalRevenue = filteredOrders
+    .filter((o) => o.paymentStatus === 'COMPLETED')
+    .reduce((sum, o) => sum + o.total, 0);
 
   const getStatusBadge = (status: Order['orderStatus']) => {
     switch (status) {
