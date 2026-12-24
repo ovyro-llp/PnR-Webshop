@@ -26,23 +26,35 @@ export async function GET(req: NextRequest) {
       phone = customerSession.phone;
     }
 
-    // 1. Fetch from PostgreSQL (with in-memory fallback)
-    let rawOrders: Order[] = [];
+    // 1. Fetch from PostgreSQL and merge any unsynced in-memory orders (deduped by id)
+    let dbOrders: Order[] = [];
     try {
-      rawOrders =
+      dbOrders =
         outletSlug && outletSlug !== 'all'
           ? await orderRepository.getOrdersByOutlet(outletSlug)
           : await orderRepository.getAllOrders();
     } catch {
-      rawOrders = [];
+      dbOrders = [];
     }
 
-    if (!rawOrders || rawOrders.length === 0) {
-      rawOrders =
-        outletSlug && outletSlug !== 'all'
-          ? orderStore.getOrdersByOutlet(outletSlug)
-          : orderStore.getAllOrders();
+    const memOrders =
+      outletSlug && outletSlug !== 'all'
+        ? orderStore.getOrdersByOutlet(outletSlug)
+        : orderStore.getAllOrders();
+
+    const mergedMap = new Map<string, Order>();
+    for (const o of memOrders) {
+      mergedMap.set(o.id, o);
     }
+    for (const o of dbOrders) {
+      const existing = mergedMap.get(o.id);
+      if (!existing || new Date(o.updatedAt || o.createdAt).getTime() >= new Date(existing.updatedAt || existing.createdAt).getTime()) {
+        mergedMap.set(o.id, o);
+      }
+    }
+    const rawOrders: Order[] = Array.from(mergedMap.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
 
     // 2. Filter by status:
     // By default ('PAID'): only confirmed, paid orders (exclude AWAITING_PAYMENT / PENDING)

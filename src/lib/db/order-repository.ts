@@ -149,44 +149,57 @@ export const orderRepository = {
         `;
 
         const values = [
-          order.id,
-          order.orderNumber,
-          order.outletSlug,
-          order.campaignSlug || 'direct',
-          order.customer.name,
-          order.customer.phone,
-          order.customer.email || null,
-          order.customer.address,
-          order.customer.area,
-          order.customer.pincode,
-          order.customer.specialInstructions || null,
-          order.customer.coordinates?.lat || null,
-          order.customer.coordinates?.lng || null,
-          JSON.stringify(order.items),
-          order.subtotal,
-          order.discount || 0,
-          order.deliveryFee || 0,
-          order.total,
-          order.paymentMethod,
-          order.paymentStatus,
-          order.orderStatus,
-          order.razorpayOrderId || null,
-          order.razorpayPaymentId || null,
-          order.razorpaySignature || null,
+          String(order.id).slice(0, 100),
+          String(order.orderNumber).slice(0, 50),
+          String(order.outletSlug || 'cycle-circle').slice(0, 100),
+          String(order.campaignSlug || 'direct').slice(0, 100),
+          String(order.customer?.name || 'Valued Customer').slice(0, 255),
+          String(order.customer?.phone || 'AWAITING_VERIFICATION').slice(0, 50),
+          order.customer?.email ? String(order.customer.email).slice(0, 255) : null,
+          String(order.customer?.address || 'Nashik Doorstep Location'),
+          String(order.customer?.area || 'Nashik City').slice(0, 100),
+          String(order.customer?.pincode || '422005').slice(0, 20),
+          order.customer?.specialInstructions || null,
+          typeof order.customer?.coordinates?.lat === 'number' ? order.customer.coordinates.lat : null,
+          typeof order.customer?.coordinates?.lng === 'number' ? order.customer.coordinates.lng : null,
+          JSON.stringify(order.items || []),
+          Number(order.subtotal || 0),
+          Number(order.discount || 0),
+          Number(order.deliveryFee || 0),
+          Number(order.total || 0),
+          String(order.paymentMethod || 'UPI').slice(0, 50),
+          String(order.paymentStatus || 'PENDING').slice(0, 50),
+          String(order.orderStatus || 'RECEIVED').slice(0, 50),
+          order.razorpayOrderId ? String(order.razorpayOrderId).slice(0, 100) : null,
+          order.razorpayPaymentId ? String(order.razorpayPaymentId).slice(0, 100) : null,
+          order.razorpaySignature ? String(order.razorpaySignature).slice(0, 255) : null,
         ];
 
         const res = await client.query(orderSql, values);
         const savedRow = res.rows[0];
 
-        // 2. Synchronize normalized items table for relational integrity
+        // 2. Synchronize normalized items table for relational integrity (isolated via SAVEPOINT)
         if (order.items && Array.isArray(order.items) && order.items.length > 0) {
-          await client.query('DELETE FROM public.order_items WHERE order_id = $1;', [order.id]);
-          for (const it of order.items) {
-            await client.query(
-              `INSERT INTO public.order_items (order_id, item_id, name, quantity, price, created_at)
-               VALUES ($1, $2, $3, $4, $5, NOW());`,
-              [order.id, it.itemId, it.name, it.quantity, it.price]
-            );
+          await client.query('SAVEPOINT sp_order_items;');
+          try {
+            await client.query('DELETE FROM public.order_items WHERE order_id = $1;', [order.id]);
+            for (const it of order.items) {
+              await client.query(
+                `INSERT INTO public.order_items (order_id, item_id, name, quantity, price, created_at)
+                 VALUES ($1, $2, $3, $4, $5, NOW());`,
+                [
+                  String(order.id).slice(0, 100),
+                  String(it.itemId || 'PNR-ITEM').slice(0, 100),
+                  String(it.name || 'Bakery Item').slice(0, 255),
+                  Math.max(1, Number(it.quantity || 1)),
+                  Number(it.price || 0),
+                ]
+              );
+            }
+            await client.query('RELEASE SAVEPOINT sp_order_items;');
+          } catch (itemErr: any) {
+            await client.query('ROLLBACK TO SAVEPOINT sp_order_items;');
+            console.error('[orderRepository.saveOrder order_items warning]:', itemErr.message);
           }
         }
 
@@ -276,7 +289,11 @@ export const orderRepository = {
         client.release();
       }
     } catch (err: any) {
-      console.warn('[orderRepository.saveOrder DB Warning, falling back to memory]:', err.message);
+      console.error('[orderRepository.saveOrder DB ERROR, falling back to memory]:', err.message, {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        outletSlug: order.outletSlug,
+      });
       return order;
     }
   },
