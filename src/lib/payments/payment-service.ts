@@ -1038,4 +1038,98 @@ export const paymentService = {
           : 'All recent captured Razorpay orders are already in the database.',
     };
   },
+
+  /**
+   * 5. Issue a full or partial Razorpay refund for a settled order and update DB + ledger.
+   */
+  refundPaymentOrder: async (params: {
+    orderId: string;
+    amountRupees?: number;
+    reason?: string;
+  }) => {
+    const { orderId, amountRupees, reason } = params;
+    if (!orderId) {
+      throw new Error('orderId is required');
+    }
+
+    const order =
+      (await orderRepository.getOrderById(orderId)) ||
+      (await orderStore.getOrderByIdAsync(orderId)) ||
+      orderStore.getOrderById(orderId);
+
+    if (!order) {
+      throw new Error(`Order not found: ${orderId}`);
+    }
+    if (order.paymentStatus === 'REFUNDED') {
+      throw new Error(`Order ${order.orderNumber} is already refunded.`);
+    }
+    if (order.paymentStatus !== 'COMPLETED' || !order.razorpayPaymentId) {
+      throw new Error(`Order ${order.orderNumber} does not have a captured Razorpay payment.`);
+    }
+
+    const maxPaise = Math.round(Number(order.total || 0) * 100);
+    const refundPaise =
+      typeof amountRupees === 'number' && !isNaN(amountRupees)
+        ? Math.round(amountRupees * 100)
+        : maxPaise;
+
+    if (refundPaise < 100 || refundPaise > maxPaise) {
+      throw new Error(`Invalid refund amount. Must be between ₹1 and ₹${order.total}.`);
+    }
+
+    const { instance, isDemoMode } = await getRazorpayClientAsync();
+    if (!instance || isDemoMode) {
+      throw new Error('Razorpay API client is not configured for live/test refunds.');
+    }
+
+    const refundOptions: Record<string, unknown> = {
+      speed: 'optimum',
+      receipt: `rfnd_${order.orderNumber}_${Date.now()}`.slice(0, 40),
+      notes: {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        reason: (reason || 'Admin initiated refund').slice(0, 200),
+      },
+    };
+    if (refundPaise < maxPaise) {
+      refundOptions.amount = refundPaise;
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const refund: any = await instance.payments.refund(order.razorpayPaymentId, refundOptions);
+    const refundId = String(refund?.id || `rfnd_${Date.now()}`);
+    const refundedRupees = Math.round(Number(refund?.amount || refundPaise)) / 100;
+
+    order.paymentStatus = 'REFUNDED';
+    order.orderStatus = 'CANCELLED';
+    order.updatedAt = new Date().toISOString();
+    order.mangwale = {
+      ...(order.mangwale || { status: 'PENDING' }),
+      notes: `${order.mangwale?.notes ? order.mangwale.notes + ' | ' : ''}Refunded ₹${refundedRupees} (${refundId})`,
+    };
+
+    await orderRepository.saveOrder(order);
+    if (order.razorpayOrderId) {
+      orderStore.updatePaymentStatus(order.razorpayOrderId, 'REFUNDED', order.razorpayPaymentId);
+    }
+    orderStore.updateOrderStatus(order.id, 'CANCELLED');
+
+    await orderRepository.recordPaymentTransaction({
+      orderId: order.id,
+      razorpayOrderId: order.razorpayOrderId,
+      razorpayPaymentId: order.razorpayPaymentId,
+      amountPaise: refundPaise,
+      currency: 'INR',
+      status: 'REFUNDED',
+      idempotencyKey: `refund_${refundId}`,
+      rawPayload: refund,
+    });
+
+    return {
+      refundId,
+      amountRupees: refundedRupees,
+      speedProcessed: refund?.speed_processed || refund?.speed_requested || 'optimum',
+      order,
+    };
+  },
 };

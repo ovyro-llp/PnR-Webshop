@@ -21,6 +21,7 @@ import {
   Eye,
   Bell,
   CheckCheck,
+  RotateCcw,
 } from 'lucide-react';
 
 export default function AdminPage() {
@@ -86,6 +87,42 @@ export default function AdminPage() {
 
   const [isSyncingMangwale, setIsSyncingMangwale] = useState(false);
   const [isSyncingRazorpay, setIsSyncingRazorpay] = useState(false);
+  const [refundingOrderId, setRefundingOrderId] = useState<string | null>(null);
+
+  const handleRefundOrder = async (order: Order) => {
+    const confirmed = window.confirm(
+      `Refund ₹${order.total} to ${order.customer.name} (${order.customer.phone}) for order ${order.orderNumber}?\n\nThis will immediately initiate a Razorpay refund and mark the order Cancelled.`
+    );
+    if (!confirmed) return;
+
+    setRefundingOrderId(order.id);
+    try {
+      const res = await fetch('/api/payments/razorpay/refund', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: order.id,
+          reason: `Admin refund for ${order.orderNumber}`,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStatusMessage(
+          `✓ Refunded ₹${data.amountRupees} for ${order.orderNumber} (${data.refundId})`
+        );
+        fetchOrders();
+      } else {
+        setStatusMessage(`⚠️ Refund failed: ${data.message || 'Unknown error'}`);
+      }
+      setTimeout(() => setStatusMessage(''), 5500);
+    } catch (e) {
+      console.error('Razorpay refund error', e);
+      setStatusMessage('⚠️ Failed to initiate Razorpay refund');
+      setTimeout(() => setStatusMessage(''), 4000);
+    } finally {
+      setRefundingOrderId(null);
+    }
+  };
 
   const handleSyncFromRazorpay = async () => {
     setIsSyncingRazorpay(true);
@@ -434,6 +471,11 @@ export default function AdminPage() {
                         {order.orderNumber}
                       </span>
                       {getStatusBadge(order.orderStatus)}
+                      {order.paymentStatus === 'REFUNDED' && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-800 border border-purple-200">
+                          Refunded
+                        </span>
+                      )}
                       {!order.isRead && (
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200 animate-pulse flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-ping" />
@@ -545,6 +587,17 @@ export default function AdminPage() {
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Read</span>
+                        </button>
+                      )}
+                      {order.paymentStatus === 'COMPLETED' && order.razorpayPaymentId && (
+                        <button
+                          onClick={() => handleRefundOrder(order)}
+                          disabled={refundingOrderId === order.id}
+                          className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-full transition cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
+                          title="Issue full Razorpay refund to customer"
+                        >
+                          <RotateCcw className={`w-3.5 h-3.5 ${refundingOrderId === order.id ? 'animate-spin' : ''}`} />
+                          <span>{refundingOrderId === order.id ? 'Refunding...' : 'Refund'}</span>
                         </button>
                       )}
                       {order.orderStatus === 'RECEIVED' && (
@@ -672,6 +725,11 @@ export default function AdminPage() {
                           ({order.customer.name})
                         </span>
                         {getStatusBadge(order.orderStatus)}
+                      {order.paymentStatus === 'REFUNDED' && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-800 border border-purple-200">
+                          Refunded
+                        </span>
+                      )}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-500">
                         <span>Destination: {order.customer.area || 'Nashik'}</span>

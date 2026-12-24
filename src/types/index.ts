@@ -277,7 +277,7 @@ export interface CustomerDetails {
 }
 
 export type PaymentMethod = 'UPI' | 'COD' | 'CARD';
-export type PaymentStatus = 'PENDING' | 'COMPLETED' | 'COD_CONFIRMED' | 'FAILED';
+export type PaymentStatus = 'PENDING' | 'COMPLETED' | 'COD_CONFIRMED' | 'FAILED' | 'REFUNDED';
 export type OrderStatus =
   | 'AWAITING_PAYMENT'
   | 'RECEIVED'
