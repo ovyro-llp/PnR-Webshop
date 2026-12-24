@@ -105,7 +105,7 @@ export interface VerifyPaymentInput {
  * from Razorpay Magic Checkout (`customer_details.shipping_address`) so Mangwale dispatch
  * requirements (lat, lng, address, contact_name, phone) are always fulfilled.
  */
-async function hydrateOrderFromRazorpayMagic(
+export async function hydrateOrderFromRazorpayMagic(
   order: Order,
   razorpayOrderId: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -869,5 +869,173 @@ export const paymentService = {
     }
 
     return { status: 'acknowledged', event: eventType };
+  },
+
+  /**
+   * 4. Backfill / Sync recent captured Razorpay payments that are missing or unpaid in PostgreSQL.
+   * Does NOT auto-dispatch Mangwale to avoid duplicate riders if already dispatched.
+   */
+  syncRecentRazorpayOrders: async (limit = 25) => {
+    const { instance, isDemoMode } = await getRazorpayClientAsync();
+    if (!instance || isDemoMode) {
+      return {
+        syncedCount: 0,
+        skippedCount: 0,
+        syncedOrders: [] as Array<{ id: string; orderNumber: string; total: number; customerName: string }>,
+        message: 'Razorpay live/test API client is not configured.',
+      };
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const paymentsResp: any = await instance.payments.all({ count: Math.min(Math.max(1, limit), 50) });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const payments: any[] = Array.isArray(paymentsResp?.items) ? paymentsResp.items : [];
+
+    let syncedCount = 0;
+    let skippedCount = 0;
+    const syncedOrders: Array<{ id: string; orderNumber: string; total: number; customerName: string }> = [];
+
+    for (const payment of payments) {
+      if (payment?.status !== 'captured' || !payment?.order_id) {
+        continue;
+      }
+
+      const rzpOrderId = String(payment.order_id);
+      const rzpPaymentId = String(payment.id);
+
+      const existing =
+        (await orderRepository.getOrderById(rzpOrderId)) ||
+        (await orderRepository.getOrderById(rzpPaymentId)) ||
+        (await orderStore.getOrderByIdAsync(rzpOrderId)) ||
+        orderStore.getOrderById(rzpOrderId);
+
+      if (existing && existing.paymentStatus === 'COMPLETED') {
+        skippedCount += 1;
+        continue;
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let rzpOrder: any = null;
+      try {
+        rzpOrder = await instance.orders.fetch(rzpOrderId);
+      } catch (err) {
+        console.warn(`[Razorpay Sync] Failed to fetch order ${rzpOrderId}:`, err);
+      }
+
+      const notes = (rzpOrder?.notes && typeof rzpOrder.notes === 'object' ? rzpOrder.notes : {}) as Record<string, string>;
+      const rawOutlet = notes.outletSlug || notes.outlet_slug || existing?.outletSlug || 'cycle-circle';
+      const normalizedSlug = orderStore.normalizeOutletSlug(rawOutlet);
+      const paidRupees = Math.round(Number(payment.amount || 0)) / 100;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const rawLineItems: any[] = Array.isArray(rzpOrder?.line_items) ? rzpOrder.line_items : [];
+      const mappedItems =
+        existing?.items && existing.items.length > 0
+          ? existing.items
+          : rawLineItems.length > 0
+          ? rawLineItems.map((li, idx) => {
+              const qty = Math.max(1, Number(li.quantity || 1));
+              const unitPrice = Math.round(Number(li.offer_price ?? li.price ?? 0)) / 100;
+              return {
+                itemId: String(li.product_id || li.sku || `rzp-item-${idx + 1}`),
+                name: String(li.name || 'Bakery Item'),
+                price: unitPrice,
+                quantity: qty,
+                total: unitPrice * qty,
+              };
+            })
+          : [
+              {
+                itemId: 'rzp-synced-item',
+                name: rzpOrder?.receipt ? `Order ${rzpOrder.receipt}` : 'Bakery Order (Synced)',
+                price: paidRupees,
+                quantity: 1,
+                total: paidRupees,
+              },
+            ];
+
+      const methodStr = String(payment.method || '').toLowerCase();
+      const paymentMethod: PaymentMethod = methodStr === 'card' ? 'CARD' : 'UPI';
+
+      const orderToSave: Order = existing
+        ? {
+            ...existing,
+            outletSlug: normalizedSlug,
+            paymentStatus: 'COMPLETED',
+            orderStatus: existing.orderStatus === 'AWAITING_PAYMENT' ? 'RECEIVED' : existing.orderStatus,
+            paymentMethod,
+            razorpayOrderId: rzpOrderId,
+            razorpayPaymentId: rzpPaymentId,
+            items: mappedItems,
+            total: existing.total > 0 ? existing.total : paidRupees,
+            subtotal: existing.subtotal > 0 ? existing.subtotal : paidRupees,
+            updatedAt: new Date().toISOString(),
+          }
+        : {
+            id: `ord-${payment.created_at ? Number(payment.created_at) * 1000 : Date.now()}`,
+            orderNumber: `PNR-${Math.floor(10000 + Math.random() * 90000)}`,
+            outletSlug: normalizedSlug,
+            campaignSlug: notes.campaignSlug || 'direct',
+            customer: {
+              name: notes.customerName || 'Valued Customer',
+              phone: notes.customerPhone || '9822012345',
+              email: payment.email ? String(payment.email) : undefined,
+              address: notes.deliveryAddress || notes.doorstep_address || 'Nashik Doorstep Location',
+              area: notes.deliveryArea || 'Nashik City',
+              pincode: notes.deliveryPincode || '422005',
+            },
+            items: mappedItems,
+            subtotal: paidRupees,
+            discount: 0,
+            deliveryFee: 0,
+            total: paidRupees,
+            paymentMethod,
+            paymentStatus: 'COMPLETED',
+            orderStatus: 'RECEIVED',
+            mangwale: {
+              status: 'PENDING',
+              notes: 'Synced from Razorpay — dispatch manually if rider not yet assigned',
+            },
+            razorpayOrderId: rzpOrderId,
+            razorpayPaymentId: rzpPaymentId,
+            createdAt: payment.created_at ? new Date(Number(payment.created_at) * 1000).toISOString() : new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+
+      await hydrateOrderFromRazorpayMagic(orderToSave, rzpOrderId, payment, rzpOrder);
+
+      await orderRepository.saveOrder(orderToSave);
+      await orderRepository.recordPaymentTransaction({
+        orderId: orderToSave.id,
+        razorpayOrderId: rzpOrderId,
+        razorpayPaymentId: rzpPaymentId,
+        amountPaise: Number(payment.amount || Math.round(orderToSave.total * 100)),
+        currency: String(payment.currency || 'INR'),
+        status: 'CAPTURED',
+        idempotencyKey: `settle_${rzpPaymentId}`,
+      });
+
+      if (globalThis.__PNR_ORDERS__ && !globalThis.__PNR_ORDERS__.some((o) => o.id === orderToSave.id)) {
+        globalThis.__PNR_ORDERS__.unshift(orderToSave);
+      }
+
+      syncedCount += 1;
+      syncedOrders.push({
+        id: orderToSave.id,
+        orderNumber: orderToSave.orderNumber,
+        total: orderToSave.total,
+        customerName: orderToSave.customer.name,
+      });
+    }
+
+    return {
+      syncedCount,
+      skippedCount,
+      syncedOrders,
+      message:
+        syncedCount > 0
+          ? `Synced ${syncedCount} captured order(s) from Razorpay.`
+          : 'All recent captured Razorpay orders are already in the database.',
+    };
   },
 };

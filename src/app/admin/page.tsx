@@ -85,6 +85,32 @@ export default function AdminPage() {
   }, [selectedOutletFilter]);
 
   const [isSyncingMangwale, setIsSyncingMangwale] = useState(false);
+  const [isSyncingRazorpay, setIsSyncingRazorpay] = useState(false);
+
+  const handleSyncFromRazorpay = async () => {
+    setIsSyncingRazorpay(true);
+    try {
+      const res = await fetch('/api/payments/razorpay/sync', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        setStatusMessage(
+          data.syncedCount > 0
+            ? `✓ Synced ${data.syncedCount} paid order(s) from Razorpay`
+            : '✓ Razorpay sync complete — all recent paid orders are up to date'
+        );
+        fetchOrders();
+      } else {
+        setStatusMessage(`⚠️ Razorpay Sync: ${data.message || 'Failed'}`);
+      }
+      setTimeout(() => setStatusMessage(''), 4500);
+    } catch (e) {
+      console.error('Razorpay sync error', e);
+      setStatusMessage('⚠️ Failed to sync orders from Razorpay');
+      setTimeout(() => setStatusMessage(''), 4000);
+    } finally {
+      setIsSyncingRazorpay(false);
+    }
+  };
 
   // Real-time synchronization with Mangwale Logistics API
   const handleSyncMangwaleStatus = async (orderId?: string) => {
@@ -294,6 +320,16 @@ export default function AdminPage() {
               </select>
             </div>
           )}
+
+          <button
+            onClick={handleSyncFromRazorpay}
+            disabled={isSyncingRazorpay}
+            className="px-3.5 py-1.5 bg-white hover:bg-stone-50 disabled:opacity-60 text-stone-800 border border-stone-200 rounded-full text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+            title="Backfill missing paid orders from Razorpay"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingRazorpay ? 'animate-spin' : ''}`} />
+            <span>{isSyncingRazorpay ? 'Syncing...' : 'Sync Razorpay'}</span>
+          </button>
 
           <button
             onClick={fetchOrders}
