@@ -22,6 +22,7 @@ import {
   Bell,
   CheckCheck,
   RotateCcw,
+  X,
 } from 'lucide-react';
 
 export default function AdminPage() {
@@ -80,6 +81,17 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
+    fetch('/api/outlets')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.outlets) && data.outlets.length > 0) {
+          setOutlets(data.outlets);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     fetchOrders();
     const interval = setInterval(fetchOrders, 10000);
     return () => clearInterval(interval);
@@ -88,6 +100,28 @@ export default function AdminPage() {
   const [isSyncingMangwale, setIsSyncingMangwale] = useState(false);
   const [isSyncingRazorpay, setIsSyncingRazorpay] = useState(false);
   const [refundingOrderId, setRefundingOrderId] = useState<string | null>(null);
+  const [dispatchModalOrder, setDispatchModalOrder] = useState<Order | null>(null);
+  const [selectedPickupOutletSlug, setSelectedPickupOutletSlug] = useState<string>('');
+  const [isDispatchingModal, setIsDispatchingModal] = useState(false);
+
+  const openDispatchModal = (order: Order) => {
+    setDispatchModalOrder(order);
+    setSelectedPickupOutletSlug(order.outletSlug || outlets[0]?.slug || 'cycle-circle');
+  };
+
+  const handleConfirmDispatchFromModal = async () => {
+    if (!dispatchModalOrder || !selectedPickupOutletSlug) return;
+    setIsDispatchingModal(true);
+    const ok = await handleUpdateOrderStatus(
+      dispatchModalOrder.id,
+      'DISPATCHED',
+      selectedPickupOutletSlug
+    );
+    setIsDispatchingModal(false);
+    if (ok) {
+      setDispatchModalOrder(null);
+    }
+  };
 
   const handleRefundOrder = async (order: Order) => {
     const confirmed = window.confirm(
@@ -214,13 +248,17 @@ export default function AdminPage() {
 
   const handleUpdateOrderStatus = async (
     orderId: string,
-    newStatus: Order['orderStatus']
-  ) => {
+    newStatus: Order['orderStatus'],
+    pickupOutletSlug?: string
+  ): Promise<boolean> => {
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderStatus: newStatus }),
+        body: JSON.stringify({
+          orderStatus: newStatus,
+          ...(pickupOutletSlug ? { pickupOutletSlug } : {}),
+        }),
       });
       const data = await res.json();
       if (data.success) {
@@ -231,12 +269,17 @@ export default function AdminPage() {
         );
         fetchOrders();
         setTimeout(() => setStatusMessage(''), 4500);
+        return true;
       } else {
         setStatusMessage(`⚠️ ${data.message || 'Failed to update order status'}`);
         setTimeout(() => setStatusMessage(''), 5000);
+        return false;
       }
     } catch (err) {
       console.error('Failed to update order status', err);
+      setStatusMessage('⚠️ Network error while updating order status');
+      setTimeout(() => setStatusMessage(''), 4500);
+      return false;
     }
   };
 
@@ -482,6 +525,19 @@ export default function AdminPage() {
                         {order.orderNumber}
                       </span>
                       {getStatusBadge(order.orderStatus)}
+                      {(() => {
+                        const match = order.mangwale?.notes?.match(/(?:Pickup reassigned|Reassigned):\s*([a-z0-9-]+)\s*->\s*([a-z0-9-]+)/i);
+                        if (!match) return null;
+                        const fromSlug = match[1];
+                        const fromName =
+                          outlets.find((o) => o.slug === fromSlug)?.name.replace("Puffs 'n' Rolls - ", '') ||
+                          fromSlug;
+                        return (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-900 border border-amber-200">
+                            Shifted from {fromName}
+                          </span>
+                        );
+                      })()}
                       {order.paymentStatus === 'REFUNDED' && (
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-800 border border-purple-200">
                           Refunded
@@ -620,7 +676,7 @@ export default function AdminPage() {
                             Start Baking
                           </button>
                           <button
-                            onClick={() => handleUpdateOrderStatus(order.id, 'DISPATCHED')}
+                            onClick={() => openDispatchModal(order)}
                             className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-full shadow-2xs transition cursor-pointer"
                           >
                             Ready for Dispatch
@@ -637,7 +693,7 @@ export default function AdminPage() {
                       {order.orderStatus === 'PREPARING' && (
                         <>
                           <button
-                            onClick={() => handleUpdateOrderStatus(order.id, 'DISPATCHED')}
+                            onClick={() => openDispatchModal(order)}
                             className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-full shadow-2xs transition cursor-pointer"
                           >
                             Ready for Dispatch
@@ -742,6 +798,19 @@ export default function AdminPage() {
                           ({order.customer.name})
                         </span>
                         {getStatusBadge(order.orderStatus)}
+                      {(() => {
+                        const match = order.mangwale?.notes?.match(/(?:Pickup reassigned|Reassigned):\s*([a-z0-9-]+)\s*->\s*([a-z0-9-]+)/i);
+                        if (!match) return null;
+                        const fromSlug = match[1];
+                        const fromName =
+                          outlets.find((o) => o.slug === fromSlug)?.name.replace("Puffs 'n' Rolls - ", '') ||
+                          fromSlug;
+                        return (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-900 border border-amber-200">
+                            Shifted from {fromName}
+                          </span>
+                        );
+                      })()}
                       {order.paymentStatus === 'REFUNDED' && (
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-800 border border-purple-200">
                           Refunded
@@ -837,6 +906,113 @@ export default function AdminPage() {
                 );
               })
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Select Fulfilling Pickup Outlet Modal for Ready for Dispatch */}
+      {dispatchModalOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-3xl border border-stone-200 max-w-lg w-full p-6 shadow-2xl space-y-5">
+            <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-4">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full font-bold">
+                  Mangwale Rider Dispatch
+                </span>
+                <h3 className="text-lg font-serif font-bold text-stone-900 mt-1.5">
+                  Select Pickup Outlet • {dispatchModalOrder.orderNumber}
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Choose which bakery kitchen the Mangwale rider should collect this order from.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isDispatchingModal && setDispatchModalOrder(null)}
+                className="p-1.5 rounded-full text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 text-xs space-y-1">
+              <p className="font-semibold text-stone-800">
+                Customer: {dispatchModalOrder.customer.name} ({dispatchModalOrder.customer.phone})
+              </p>
+              <p className="text-stone-600">
+                Items:{' '}
+                {dispatchModalOrder.items.map((it) => `${it.quantity}x ${it.name}`).join(', ')}
+              </p>
+            </div>
+
+            <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+              {outlets.map((out) => {
+                const isSelected = selectedPickupOutletSlug === out.slug;
+                const isDefault = dispatchModalOrder.outletSlug === out.slug;
+                return (
+                  <label
+                    key={out.slug}
+                    className={`flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition ${
+                      isSelected
+                        ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-600/15'
+                        : 'border-stone-200 hover:border-stone-300 bg-white'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="pickupOutlet"
+                      value={out.slug}
+                      checked={isSelected}
+                      onChange={() => setSelectedPickupOutletSlug(out.slug)}
+                      className="mt-1 accent-indigo-600"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center flex-wrap gap-2">
+                        <span className="text-xs font-bold text-stone-900">
+                          {out.name.replace("Puffs 'n' Rolls - ", '')}
+                        </span>
+                        {isDefault && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                            Assigned (Nearest)
+                          </span>
+                        )}
+                        {out.isOpen === false && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                            Paused
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-stone-500 mt-0.5 leading-snug">
+                        {out.address}
+                      </p>
+                      <p className="text-[11px] text-stone-400 font-mono mt-0.5">
+                        {out.phone}
+                      </p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                onClick={() => setDispatchModalOrder(null)}
+                disabled={isDispatchingModal}
+                className="px-4 py-2 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDispatchFromModal}
+                disabled={isDispatchingModal || !selectedPickupOutletSlug}
+                className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+              >
+                <Send className={`w-3.5 h-3.5 ${isDispatchingModal ? 'animate-pulse' : ''}`} />
+                <span>{isDispatchingModal ? 'Booking Rider...' : 'Confirm & Dispatch Rider'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -87,7 +87,7 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await req.json();
-    const { orderStatus, riderName, riderPhone, riderVehicleNo, estimatedMinutes, notes, isRead, readBy } = body;
+    const { orderStatus, pickupOutletSlug, riderName, riderPhone, riderVehicleNo, estimatedMinutes, notes, isRead, readBy } = body;
 
     const existingOrder = (await orderStore.getOrderByIdAsync(id)) || orderStore.getOrderById(id);
     if (!existingOrder) {
@@ -105,12 +105,24 @@ export async function PATCH(
     }
 
     if (orderStatus === 'DISPATCHED' && !updated.mangwale?.taskId) {
-      const outlet = orderStore.getOutletBySlug(updated.outletSlug);
+      const previousOutletSlug = updated.outletSlug;
+      const targetOutletSlug = pickupOutletSlug
+        ? orderStore.normalizeOutletSlug(String(pickupOutletSlug))
+        : updated.outletSlug;
+      const allOutlets = (await orderStore.getOutletsAsync()) || orderStore.getOutlets();
+      const outlet =
+        allOutlets.find((o) => o.slug === targetOutletSlug) ||
+        orderStore.getOutletBySlug(targetOutletSlug);
       if (!outlet) {
         return NextResponse.json(
-          { success: false, message: `Outlet not found: ${updated.outletSlug}` },
+          { success: false, message: `Outlet not found: ${targetOutletSlug}` },
           { status: 404 }
         );
+      }
+
+      const wasReassigned = outlet.slug !== previousOutletSlug;
+      if (wasReassigned) {
+        updated.outletSlug = outlet.slug;
       }
 
       const { testMode: rzpIsTestMode } = await getRazorpayClientAsync();
@@ -122,7 +134,7 @@ export async function PATCH(
         updated.mangwale = {
           ...(updated.mangwale || {}),
           status: 'PENDING',
-          notes: 'Sandbox test order — live Mangwale rider dispatch skipped',
+          notes: `Sandbox test order — live Mangwale rider dispatch skipped${wasReassigned ? ` (Reassigned: ${previousOutletSlug} -> ${outlet.slug})` : ''}`,
         };
       } else {
         const mangwaleRes = await dispatchToMangwale(updated, outlet);
@@ -141,16 +153,22 @@ export async function PATCH(
           trackingUrl: mangwaleRes.trackingUrl,
           estimatedDeliveryMinutes: mangwaleRes.estimatedDeliveryMinutes,
           dispatchedAt: new Date().toISOString(),
-          notes: mangwaleRes.message,
+          notes: wasReassigned
+            ? `${mangwaleRes.message} (Pickup reassigned: ${previousOutletSlug} -> ${outlet.slug})`
+            : mangwaleRes.message,
         };
         mangwaleDispatched = true;
       }
     }
 
     if (orderStatus) {
+      const preservedOutletSlug = updated.outletSlug;
+      const preservedMangwale = updated.mangwale;
       const res = orderStore.updateOrderStatus(id, orderStatus);
       if (res) {
-        updated = { ...res, mangwale: updated.mangwale };
+        res.outletSlug = preservedOutletSlug;
+        res.mangwale = preservedMangwale;
+        updated = res;
       }
       if (orderStatus === 'DELIVERED' && updated.mangwale?.taskId && updated.mangwale.status !== 'DELIVERED') {
         const synced = orderStore.updateMangwaleStatus(updated.mangwale.taskId, {
