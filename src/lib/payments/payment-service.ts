@@ -571,41 +571,15 @@ export const paymentService = {
       rzpIsTestMode || process.env.NODE_ENV === 'test' || process.env.PNR_TEST_MODE === 'true'
     );
 
-    // 1. Dispatch to Mangwale Logistics (STRICTLY SKIPPED for Sandbox/Test orders so live riders are never summoned!)
+    // 1. Hold Mangwale Logistics dispatch until outlet manager clicks "Ready for Dispatch" in /admin
     if (outlet) {
-      if (isSandboxTestOrder) {
-        settledOrder.mangwale = {
-          status: 'PENDING',
-          notes: 'Sandbox test order — live Mangwale rider dispatch skipped',
-        };
-        settledOrder.orderStatus = 'PREPARING';
-      } else {
-        try {
-          const mangwaleRes = await dispatchToMangwale(settledOrder, outlet);
-          if (mangwaleRes.success) {
-            settledOrder.mangwale = {
-              taskId: mangwaleRes.taskId,
-              status: mangwaleRes.rider ? 'ASSIGNED' : 'PENDING',
-              riderName: mangwaleRes.rider?.name,
-              riderPhone: mangwaleRes.rider?.phone,
-              riderVehicleNo: mangwaleRes.rider?.vehicleNo,
-              trackingUrl: mangwaleRes.trackingUrl,
-              estimatedDeliveryMinutes: mangwaleRes.estimatedDeliveryMinutes,
-              dispatchedAt: new Date().toISOString(),
-              notes: mangwaleRes.message,
-            };
-            settledOrder.orderStatus = 'PREPARING';
-          } else {
-            settledOrder.mangwale = {
-              status: 'PENDING',
-              notes: mangwaleRes.message,
-            };
-            settledOrder.orderStatus = 'PREPARING';
-          }
-        } catch (err) {
-          console.error('Mangwale dispatch error during settlement:', err);
-        }
-      }
+      settledOrder.mangwale = {
+        status: 'PENDING',
+        notes: isSandboxTestOrder
+          ? 'Sandbox test order — awaiting outlet Ready for Dispatch'
+          : 'Payment confirmed — awaiting outlet Ready for Dispatch',
+      };
+      settledOrder.orderStatus = 'RECEIVED';
     }
 
     // 2. Trigger Meta CAPI Server Purchase Event (Test orders are isolated from live Meta Ads ROAS)
@@ -826,39 +800,13 @@ export const paymentService = {
         );
 
         if (outlet) {
-          if (isWebhookTestOrder) {
-            order.mangwale = {
-              status: 'PENDING',
-              notes: 'Sandbox test webhook — live Mangwale rider dispatch skipped',
-            };
-            order.orderStatus = 'PREPARING';
-          } else {
-            try {
-              const mangwaleRes = await dispatchToMangwale(order, outlet);
-              if (mangwaleRes.success) {
-                order.mangwale = {
-                  taskId: mangwaleRes.taskId,
-                  status: mangwaleRes.rider ? 'ASSIGNED' : 'PENDING',
-                  riderName: mangwaleRes.rider?.name,
-                  riderPhone: mangwaleRes.rider?.phone,
-                  riderVehicleNo: mangwaleRes.rider?.vehicleNo,
-                  trackingUrl: mangwaleRes.trackingUrl,
-                  estimatedDeliveryMinutes: mangwaleRes.estimatedDeliveryMinutes,
-                  dispatchedAt: new Date().toISOString(),
-                  notes: mangwaleRes.message,
-                };
-                order.orderStatus = 'PREPARING';
-              } else {
-                order.mangwale = {
-                  status: 'PENDING',
-                  notes: mangwaleRes.message,
-                };
-                order.orderStatus = 'PREPARING';
-              }
-            } catch (mErr) {
-              console.error('Mangwale auto-dispatch on webhook error:', mErr);
-            }
-          }
+          order.mangwale = {
+            status: 'PENDING',
+            notes: isWebhookTestOrder
+              ? 'Sandbox test webhook — awaiting outlet Ready for Dispatch'
+              : 'Payment confirmed — awaiting outlet Ready for Dispatch',
+          };
+          order.orderStatus = 'RECEIVED';
 
           try {
             const campaign = orderStore.getCampaign(order.outletSlug, order.campaignSlug);

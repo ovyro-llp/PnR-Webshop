@@ -224,9 +224,16 @@ export default function AdminPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setStatusMessage(`✓ Order status updated: ${newStatus.replace(/_/g, ' ')}`);
+        setStatusMessage(
+          data.mangwaleDispatched && data.order?.mangwale?.taskId
+            ? `✓ Ready for Dispatch — Mangwale rider booked (${data.order.mangwale.taskId})`
+            : `✓ Order status updated: ${newStatus.replace(/_/g, ' ')}`
+        );
         fetchOrders();
-        setTimeout(() => setStatusMessage(''), 3500);
+        setTimeout(() => setStatusMessage(''), 4500);
+      } else {
+        setStatusMessage(`⚠️ ${data.message || 'Failed to update order status'}`);
+        setTimeout(() => setStatusMessage(''), 5000);
       }
     } catch (err) {
       console.error('Failed to update order status', err);
@@ -611,6 +618,12 @@ export default function AdminPage() {
                             className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full shadow-2xs transition cursor-pointer"
                           >
                             Start Baking
+                          </button>
+                          <button
+                            onClick={() => handleUpdateOrderStatus(order.id, 'DISPATCHED')}
+                            className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-full shadow-2xs transition cursor-pointer"
+                          >
+                            Ready for Dispatch
                           </button>
                           <button
                             onClick={() => handleUpdateOrderStatus(order.id, 'CANCELLED')}

@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderStore } from '@/lib/store/order-store';
-import { fetchMangwaleOrderStatus, getMangwaleTrackingUrl } from '@/lib/logistics/mangwale';
+import { orderRepository } from '@/lib/db/order-repository';
+import {
+  dispatchToMangwale,
+  fetchMangwaleOrderStatus,
+  getMangwaleTrackingUrl,
+} from '@/lib/logistics/mangwale';
+import { getRazorpayClientAsync } from '@/lib/payments/razorpay';
 import { Order } from '@/types';
 import { requireAdminPermission } from '@/lib/auth/server-session';
 
@@ -92,14 +98,60 @@ export async function PATCH(
     }
 
     let updated = existingOrder;
+    let mangwaleDispatched = false;
     if (isRead) {
       const res = await orderStore.markOrderAsRead(id, readBy);
       if (res) updated = res;
     }
 
+    if (orderStatus === 'DISPATCHED' && !updated.mangwale?.taskId) {
+      const outlet = orderStore.getOutletBySlug(updated.outletSlug);
+      if (!outlet) {
+        return NextResponse.json(
+          { success: false, message: `Outlet not found: ${updated.outletSlug}` },
+          { status: 404 }
+        );
+      }
+
+      const { testMode: rzpIsTestMode } = await getRazorpayClientAsync();
+      const isSandboxTestOrder = Boolean(
+        rzpIsTestMode || process.env.NODE_ENV === 'test' || process.env.PNR_TEST_MODE === 'true'
+      );
+
+      if (isSandboxTestOrder) {
+        updated.mangwale = {
+          ...(updated.mangwale || {}),
+          status: 'PENDING',
+          notes: 'Sandbox test order — live Mangwale rider dispatch skipped',
+        };
+      } else {
+        const mangwaleRes = await dispatchToMangwale(updated, outlet);
+        if (!mangwaleRes.success) {
+          return NextResponse.json(
+            { success: false, message: mangwaleRes.message || 'Mangwale dispatch failed' },
+            { status: 502 }
+          );
+        }
+        updated.mangwale = {
+          taskId: mangwaleRes.taskId,
+          status: mangwaleRes.rider ? 'ASSIGNED' : 'PENDING',
+          riderName: mangwaleRes.rider?.name,
+          riderPhone: mangwaleRes.rider?.phone,
+          riderVehicleNo: mangwaleRes.rider?.vehicleNo,
+          trackingUrl: mangwaleRes.trackingUrl,
+          estimatedDeliveryMinutes: mangwaleRes.estimatedDeliveryMinutes,
+          dispatchedAt: new Date().toISOString(),
+          notes: mangwaleRes.message,
+        };
+        mangwaleDispatched = true;
+      }
+    }
+
     if (orderStatus) {
       const res = orderStore.updateOrderStatus(id, orderStatus);
-      if (res) updated = res;
+      if (res) {
+        updated = { ...res, mangwale: updated.mangwale };
+      }
       if (orderStatus === 'DELIVERED' && updated.mangwale?.taskId && updated.mangwale.status !== 'DELIVERED') {
         const synced = orderStore.updateMangwaleStatus(updated.mangwale.taskId, {
           status: 'DELIVERED',
@@ -107,6 +159,7 @@ export async function PATCH(
         });
         if (synced) updated = synced;
       }
+      await orderRepository.saveOrder(updated);
     }
 
     if (riderName || riderPhone || riderVehicleNo || estimatedMinutes !== undefined || notes) {
@@ -122,7 +175,7 @@ export async function PATCH(
       if (res) updated = res;
     }
 
-    return NextResponse.json({ success: true, order: updated });
+    return NextResponse.json({ success: true, mangwaleDispatched, order: updated });
   } catch (error: unknown) {
     const errorMsg = error instanceof Error ? error.message : 'Failed to update order';
     return NextResponse.json({ success: false, message: errorMsg }, { status: 500 });
