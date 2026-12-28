@@ -418,7 +418,7 @@ export default function HomePage() {
                 Artisanal Counter Menu
               </span>
               <h1 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-stone-900 mt-0.5">
-                Baking Fresh at {nearestOutlet.area}
+                Baking Fresh at Puffs n Rolls
               </h1>
             </div>
             <p className="text-xs text-stone-500 font-medium">
